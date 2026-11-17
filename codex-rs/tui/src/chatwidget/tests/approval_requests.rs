@@ -13,6 +13,7 @@ async fn deferred_exec_approvals_mark_the_command_until_each_request_is_resolved
             .set_approval_prompt_mode(codex_config::types::ApprovalPromptMode::Manual);
         chat.on_task_started();
         let item = begin_exec(&mut chat, "command", command);
+        drain_insert_history(&mut rx);
         for id in ["first-approval", "second-approval"] {
             let request = ExecApprovalRequestEvent {
                 kind: Default::default(),
@@ -43,6 +44,14 @@ async fn deferred_exec_approvals_mark_the_command_until_each_request_is_resolved
         assert!(lines_to_single_string(&cell.transcript_lines(80)).contains("⚠ Awaiting approval"));
         assert!(!chat.has_active_modal());
 
+        chat.toggle_pending_approval();
+        chat.toggle_pending_approval();
+        chat.dispatch_command(SlashCommand::Config);
+        let notices = drain_insert_history(&mut rx);
+        assert_eq!(notices.len(), 1, "the waiting command must remain live");
+        assert!(lines_to_single_string(&notices[0]).contains("'/config' is disabled"));
+        assert!(!lines_to_single_string(&notices[0]).contains("Awaiting approval"));
+
         chat.resolve_exec_approval("first-approval");
         assert!(
             lines_to_single_string(
@@ -72,7 +81,10 @@ async fn deferred_exec_approvals_mark_the_command_until_each_request_is_resolved
         );
 
         end_exec(&mut chat, item, "done", "", 0);
-        for lines in drain_insert_history(&mut rx) {
+        chat.flush_active_cell();
+        let completed = drain_insert_history(&mut rx);
+        assert_eq!(completed.len(), 1, "the command must appear only once");
+        for lines in completed {
             assert!(!lines_to_single_string(&lines).contains("Awaiting approval"));
         }
     }

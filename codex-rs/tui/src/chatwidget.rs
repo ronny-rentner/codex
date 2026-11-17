@@ -1317,6 +1317,14 @@ impl ChatWidget {
         {
             return None;
         }
+        // Local notices must not freeze an unanswered approval into permanent history.
+        if active
+            .as_any()
+            .downcast_ref::<ExecCell>()
+            .is_some_and(ExecCell::has_pending_approval)
+        {
+            return None;
+        }
         let history_width = self
             .last_rendered_width
             .get()

@@ -134,7 +134,7 @@ impl ExecCell {
         self.pending_approvals.values().any(|id| id == call_id)
     }
 
-    pub(super) fn has_pending_approval(&self) -> bool {
+    pub(crate) fn has_pending_approval(&self) -> bool {
         !self.pending_approvals.is_empty()
     }
 
