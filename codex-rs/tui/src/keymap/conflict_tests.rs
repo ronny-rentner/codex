@@ -155,6 +155,39 @@ fn warnings_defaults_preserve_custom_keys_and_chord_prefixes() {
 }
 
 #[test]
+fn approval_shortcut_is_independent_and_can_be_remapped() {
+    use crate::key_hint;
+    use crossterm::event::KeyCode;
+
+    let defaults = RuntimeKeymap::defaults();
+    assert_eq!(
+        super::user_bindings(&defaults.app.open_approvals),
+        vec![key_hint::plain(KeyCode::F(5))]
+    );
+    assert_eq!(
+        super::user_bindings(&defaults.app.open_warnings),
+        vec![key_hint::plain(KeyCode::F(2))]
+    );
+    let keymap: TuiKeymap =
+        serde_json::from_value(json!({"global": {"open_approvals": "f6"}})).unwrap();
+    let runtime = RuntimeKeymap::from_config(&keymap).unwrap();
+    assert_eq!(
+        runtime
+            .primary_hint(super::KeymapContext::Global, "open_approvals")
+            .unwrap()
+            .display_label(),
+        "f6"
+    );
+    assert_eq!(runtime.app.open_warnings, defaults.app.open_warnings);
+    for binding in ["f5", "f5 f12"] {
+        let keymap: TuiKeymap =
+            serde_json::from_value(json!({"editor": {"move_left": binding}})).unwrap();
+        let runtime = RuntimeKeymap::from_config(&keymap).expect("existing binding remains valid");
+        assert!(super::user_bindings(&runtime.app.open_approvals).is_empty());
+    }
+}
+
+#[test]
 fn agents_search_keeps_unshadowed_fallbacks() {
     use crate::key_hint;
     use crossterm::event::KeyCode;

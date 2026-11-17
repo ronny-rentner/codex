@@ -200,6 +200,35 @@ fn notification_controls_render_dependency_states_and_condition_picker() {
 }
 
 #[test]
+fn approval_prompt_picker_selects_and_saves_each_mode() {
+    use codex_config::types::ApprovalPromptMode;
+
+    for (index, mode) in [
+        ApprovalPromptMode::Auto,
+        ApprovalPromptMode::WhenInputEmpty,
+        ApprovalPromptMode::Manual,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let (tx, mut rx) = unbounded_channel();
+        let keymap = RuntimeKeymap::defaults().list;
+        let mut view = ListSelectionView::new(
+            approval_prompt_mode(&Tui::default(), &keymap),
+            AppEventSender::new(tx),
+            keymap,
+        );
+        for _ in 0..index {
+            view.handle_key_event(KeyCode::Down.into());
+        }
+        view.handle_key_event(KeyCode::Enter.into());
+        assert!(
+            matches!(rx.try_recv(), Ok(AppEvent::SaveConfigPreference(ConfigPreference::ApprovalPromptMode(selected))) if selected == mode)
+        );
+    }
+}
+
+#[test]
 fn search_finds_settings_across_groups_and_preserves_the_selected_group() {
     let (mut panel, mut rx) = panel();
     panel.handle_key_event(KeyEvent::from(KeyCode::Char('/')));

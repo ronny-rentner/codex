@@ -7,6 +7,38 @@ use super::*;
 use codex_app_server_protocol::CommandExecutionApprovalKind;
 
 impl ChatWidget {
+    pub(crate) fn handle_approval_notice_event(&mut self, event: &crate::tui::TuiEvent) -> bool {
+        if let crate::tui::TuiEvent::Mouse(mouse) = event
+            && mouse.kind
+                == crossterm::event::MouseEventKind::Down(crossterm::event::MouseButton::Left)
+            && self
+                .bottom_pane
+                .approval_notice_contains(ratatui::layout::Position::new(mouse.column, mouse.row))
+        {
+            self.open_pending_approval();
+            return true;
+        }
+        false
+    }
+
+    pub(crate) fn open_pending_approval(&mut self) {
+        if self.bottom_pane.open_pending_approval() {
+            *self.rendered_selection.borrow_mut() = Default::default();
+            self.empty_state_animation.borrow_mut().pause_clock();
+        }
+    }
+
+    pub(crate) fn toggle_pending_approval(&mut self) {
+        if self.bottom_pane.toggle_pending_approval() {
+            *self.rendered_selection.borrow_mut() = Default::default();
+            if self.bottom_pane.no_modal_or_popup_active() {
+                self.on_modal_or_popup_closed();
+            } else {
+                self.empty_state_animation.borrow_mut().pause_clock();
+            }
+        }
+    }
+
     pub(super) fn on_exec_approval_request(&mut self, _id: String, ev: ExecApprovalRequestEvent) {
         self.defer_or_handle(
             ev,
@@ -283,6 +315,15 @@ impl ChatWidget {
 
     pub(crate) fn handle_exec_approval_now(&mut self, ev: ExecApprovalRequestEvent) {
         self.flush_answer_stream_with_separator();
+        if let Some(cell) = self
+            .transcript
+            .active_cell
+            .as_mut()
+            .and_then(|cell| cell.as_any_mut().downcast_mut::<ExecCell>())
+            && cell.request_approval(&ev.call_id, ev.effective_approval_id())
+        {
+            self.bump_active_cell_revision();
+        }
         let subject = if ev.kind == CommandExecutionApprovalKind::WriteStdin {
             "send terminal input".to_string()
         } else if let Some(network) = &ev.network_approval_context {
@@ -312,6 +353,19 @@ impl ChatWidget {
             /*body*/ None,
         );
         self.request_redraw();
+    }
+
+    pub(crate) fn resolve_exec_approval(&mut self, approval_id: &str) {
+        if let Some(cell) = self
+            .transcript
+            .active_cell
+            .as_mut()
+            .and_then(|cell| cell.as_any_mut().downcast_mut::<ExecCell>())
+            && cell.resolve_approval(approval_id)
+        {
+            self.bump_active_cell_revision();
+            self.request_redraw();
+        }
     }
 
     pub(crate) fn handle_apply_patch_approval_now(&mut self, ev: ApplyPatchApprovalRequestEvent) {

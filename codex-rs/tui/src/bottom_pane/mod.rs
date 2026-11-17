@@ -6,6 +6,8 @@
 //! while input remains routed exclusively to the top of the stack.
 //! Modal insertion, replacement, and dismissal invalidate pending key chords, including when a
 //! deferred prompt appears or an approval queue advances without changing keymap contexts.
+//! Approval dialogs can be minimized without answering. The retained view preserves its selection,
+//! contributes to the pending count, and reopens only on explicit request, even in automatic mode.
 //!
 //! Input routing is layered: `BottomPane` decides which local surface receives a key (view vs
 //! composer), while higher-level intent such as "interrupt" or "quit" is decided by the parent
@@ -315,6 +317,8 @@ pub(crate) struct BottomPane {
     pub(crate) view_transition_key_guard: Option<crate::activation_key_guard::ActivationKeyGuard>,
     pub(crate) questions: Option<Box<AsyncQuestions>>,
     delayed_approval_requests: VecDeque<DelayedApprovalRequest>,
+    minimized_approval_view: Option<Box<dyn BottomPaneView>>,
+    approval_prompt_mode: codex_config::types::ApprovalPromptMode,
     last_composer_activity_at: Option<Instant>,
 
     app_event_tx: AppEventSender,
@@ -416,6 +420,8 @@ impl BottomPane {
             view_transition_key_guard: None,
             questions: None,
             delayed_approval_requests: VecDeque::new(),
+            minimized_approval_view: None,
+            approval_prompt_mode: Default::default(),
             last_composer_activity_at: None,
             app_event_tx,
             frame_requester,
@@ -806,6 +812,25 @@ impl BottomPane {
         }
     }
 
+    pub(crate) fn set_approval_prompt_mode(
+        &mut self,
+        mode: codex_config::types::ApprovalPromptMode,
+    ) {
+        self.approval_prompt_mode = mode;
+        self.request_redraw();
+    }
+
+    fn approval_can_open_automatically(&self) -> bool {
+        use codex_config::types::ApprovalPromptMode;
+        match self.approval_prompt_mode {
+            ApprovalPromptMode::Auto => true,
+            ApprovalPromptMode::WhenInputEmpty => {
+                self.composer.is_empty() && !self.composer.is_in_paste_burst()
+            }
+            ApprovalPromptMode::Manual => false,
+        }
+    }
+
     fn approval_prompt_delay_remaining(&self, now: Instant) -> Option<Duration> {
         self.last_composer_activity_at.and_then(|last_activity_at| {
             last_activity_at
@@ -818,6 +843,7 @@ impl BottomPane {
     pub(crate) fn record_composer_activity_at(&mut self, now: Instant) {
         self.last_composer_activity_at = Some(now);
         if self.has_pending_approval()
+            && self.approval_can_open_automatically()
             && let Some(delay) = self.approval_prompt_delay_remaining(now)
         {
             self.request_redraw_in(delay);
@@ -825,7 +851,11 @@ impl BottomPane {
     }
 
     fn maybe_show_delayed_approval_requests_at(&mut self, now: Instant) {
-        if !self.has_pending_approval() || !self.view_stack.is_empty() {
+        if !self.has_pending_approval()
+            || !self.view_stack.is_empty()
+            || self.minimized_approval_view.is_some()
+            || !self.approval_can_open_automatically()
+        {
             return;
         }
         if let Some(delay) = self.approval_prompt_delay_remaining(now) {
@@ -833,12 +863,41 @@ impl BottomPane {
             return;
         }
 
-        // Promote the oldest delayed approval once typing has been idle long enough.
-        // `ApprovalOverlay` advances its internal queue with `pop()`, so drain the
-        // remaining delayed approvals from the back to preserve FIFO display order.
+        self.open_pending_approval();
+    }
+
+    pub(crate) fn approval_notice_contains(&self, position: ratatui::layout::Position) -> bool {
+        self.no_modal_or_popup_active() && self.composer.approval_notice_contains(position)
+    }
+
+    pub(crate) fn toggle_pending_approval(&mut self) -> bool {
+        if self
+            .view_stack
+            .last()
+            .is_some_and(|view| view.approval_count() > 0)
+        {
+            self.minimized_approval_view = self.view_stack.pop();
+            self.on_view_stack_depth_decreased();
+            self.request_redraw();
+            return true;
+        }
+        self.open_pending_approval()
+    }
+
+    pub(crate) fn open_pending_approval(&mut self) -> bool {
+        if !self.view_stack.is_empty() {
+            return false;
+        }
+        if let Some(view) = self.minimized_approval_view.take() {
+            self.flush_composer_paste_burst();
+            self.pause_status_timer_for_modal();
+            self.push_view(view);
+            return true;
+        }
         let Some(first) = self.delayed_approval_requests.pop_front() else {
-            return;
+            return false;
         };
+        self.flush_composer_paste_burst();
         let mut modal = ApprovalOverlay::new(
             first.request,
             self.app_event_tx.clone(),
@@ -846,11 +905,15 @@ impl BottomPane {
             self.keymap.approval.clone(),
             self.keymap.list.clone(),
         );
-        while let Some(delayed) = self.delayed_approval_requests.pop_back() {
-            modal.enqueue_request(delayed.request);
+        if self.approval_prompt_mode == codex_config::types::ApprovalPromptMode::Auto {
+            // The overlay advances with pop(), so enqueue in reverse to preserve FIFO order.
+            while let Some(delayed) = self.delayed_approval_requests.pop_back() {
+                modal.enqueue_request(delayed.request);
+            }
         }
         self.pause_status_timer_for_modal();
         self.push_view(Box::new(modal));
+        true
     }
 
     fn is_composer_activity_key(&self, key: KeyEvent) -> bool {
@@ -889,6 +952,7 @@ impl BottomPane {
         self.view_stack.clear();
         self.warnings_view = None;
         self.delayed_approval_requests.clear();
+        self.minimized_approval_view = None;
         self.composer
             .set_input_enabled(/*enabled*/ true, /*placeholder*/ None);
         let result = self.composer.handle_restricted_key(key, mode);
@@ -1877,9 +1941,11 @@ impl BottomPane {
     }
 
     pub(crate) fn terminal_title_requires_action(&self) -> bool {
-        self.questions
-            .as_ref()
-            .is_some_and(|q| q.unanswered_count() > 0)
+        self.has_pending_approval()
+            || self
+                .questions
+                .as_ref()
+                .is_some_and(|q| q.unanswered_count() > 0)
             || self
                 .active_view()
                 .is_some_and(bottom_pane_view::BottomPaneView::terminal_title_requires_action)
@@ -1893,6 +1959,11 @@ impl BottomPane {
             .rev()
             .filter(|view| !view.is_complete())
             .find_map(|view| view.program_status_blocked_kind())
+            .or_else(|| {
+                self.minimized_approval_view
+                    .as_ref()
+                    .and_then(|view| view.program_status_blocked_kind())
+            })
             .or_else(|| {
                 self.delayed_approval_requests
                     .front()
@@ -2094,6 +2165,17 @@ impl BottomPane {
 
     /// Called when the agent requests user approval.
     pub fn push_approval_request(&mut self, request: ApprovalRequest, features: &Features) {
+        if self.minimized_approval_view.is_some()
+            || self.approval_prompt_mode != codex_config::types::ApprovalPromptMode::Auto
+        {
+            self.delayed_approval_requests
+                .push_back(DelayedApprovalRequest {
+                    request,
+                    features: features.clone(),
+                });
+            self.request_redraw();
+            return;
+        }
         let request = if let Some(view) = self.view_stack.last_mut() {
             match view.try_consume_approval_request(request) {
                 Some(request) => request,
@@ -2269,15 +2351,26 @@ impl BottomPane {
         self.delayed_approval_requests
             .retain(|delayed| !delayed.request.matches_resolved_request(request));
         let delayed_changed = self.delayed_approval_requests.len() != delayed_len;
+        let minimized_changed = self
+            .minimized_approval_view
+            .as_mut()
+            .is_some_and(|view| view.dismiss_app_server_request(request));
+        if self
+            .minimized_approval_view
+            .as_ref()
+            .is_some_and(|view| view.is_complete())
+        {
+            self.minimized_approval_view = None;
+        }
+        let mut changed = delayed_changed || minimized_changed;
 
         if self.view_stack.is_empty() {
-            if delayed_changed {
+            if changed {
                 self.request_redraw();
             }
-            return delayed_changed;
+            return changed;
         }
 
-        let mut changed = delayed_changed;
         let mut completed_indices = Vec::new();
         for index in (0..self.view_stack.len()).rev() {
             let view = &mut self.view_stack[index];
@@ -2477,6 +2570,11 @@ impl BottomPane {
         mut options: ComposerRenderOptions<'a>,
         views: &'a [Box<dyn BottomPaneView>],
     ) -> RenderableItem<'a> {
+        options.approval_count = self.delayed_approval_requests.len()
+            + self
+                .minimized_approval_view
+                .as_ref()
+                .map_or(0, |view| view.approval_count());
         if self.warnings_active()
             && let Some(warnings) = &self.warnings_view
         {
@@ -2613,6 +2711,7 @@ impl BottomPane {
                 && options.image_previews.is_none()
                 && options.textarea_right_reserve == 0
                 && options.warning_count == 0
+                && options.approval_count == 0
                 && options.footer.is_none()
                 && !options.separate_status_line
                 && !options.is_dialog_backdrop
@@ -3230,6 +3329,254 @@ mod tests {
 
         assert_eq!(pane.view_stack.len(), 1);
         assert!(pane.delayed_approval_requests.is_empty());
+    }
+
+    #[test]
+    fn manual_approvals_preserve_typing_and_require_opening_each_request() {
+        let (tx, mut rx) = unbounded_channel();
+        let mut pane = test_pane_with_disable_paste_burst(
+            AppEventSender::new(tx),
+            /*disable_paste_burst*/ true,
+        );
+        pane.set_approval_prompt_mode(codex_config::types::ApprovalPromptMode::Manual);
+        let first = exec_request();
+        let mut second = first.clone();
+        if let ApprovalRequest::Exec(request) = &mut second {
+            request.id = "2".into();
+        }
+        for request in [first, second] {
+            pane.push_approval_request(request, &Features::default());
+        }
+        pane.pre_draw_tick_at(Instant::now() + APPROVAL_PROMPT_TYPING_IDLE_DELAY);
+        for ch in "any".chars() {
+            pane.handle_key_event(KeyCode::Char(ch).into());
+        }
+        assert_eq!(pane.composer_text(), "any");
+        assert!(!pane.has_active_modal());
+        while let Ok(event) = rx.try_recv() {
+            assert!(!matches!(event, AppEvent::SubmitThreadOp { .. }));
+        }
+
+        assert!(pane.open_pending_approval());
+        pane.handle_key_event(KeyCode::Char('y').into());
+        pane.pre_draw_tick_at(Instant::now() + APPROVAL_PROMPT_TYPING_IDLE_DELAY);
+        assert!(!pane.has_active_modal());
+        assert_eq!(pane.composer_text(), "any");
+        assert!(pane.open_pending_approval());
+        pane.handle_key_event(KeyCode::Char('y').into());
+        assert!(!pane.open_pending_approval());
+
+        let mut approved = Vec::new();
+        while let Ok(event) = rx.try_recv() {
+            if let AppEvent::SubmitThreadOp {
+                op: Op::ExecApproval { id, decision, .. },
+                ..
+            } = event
+            {
+                assert_eq!(decision, CommandExecutionApprovalDecision::Accept);
+                approved.push(id);
+            }
+        }
+        assert_eq!(approved, vec!["1", "2"]);
+    }
+
+    #[test]
+    fn minimized_approvals_preserve_selection_and_allow_queueing_in_every_mode() {
+        use codex_config::types::ApprovalPromptMode;
+        for mode in [
+            ApprovalPromptMode::Auto,
+            ApprovalPromptMode::WhenInputEmpty,
+            ApprovalPromptMode::Manual,
+        ] {
+            let (tx, mut rx) = unbounded_channel();
+            let mut pane = test_pane_with_disable_paste_burst(AppEventSender::new(tx), true);
+            pane.set_approval_prompt_mode(mode);
+            pane.set_task_running(true);
+            let request = exec_request();
+            let ApprovalRequest::Exec(exec) = &request else {
+                unreachable!()
+            };
+            let resolved = ResolvedAppServerRequest::ExecApproval {
+                thread_id: exec.thread_id.to_string(),
+                id: exec.id.clone(),
+            };
+            pane.push_approval_request(request, &Features::default());
+            if !pane.has_active_modal() {
+                assert!(pane.toggle_pending_approval());
+            }
+            pane.handle_key_event(KeyCode::Down.into());
+            let area = Rect::new(0, 0, 100, 20);
+            let mut before = Buffer::empty(area);
+            pane.view_stack.last().unwrap().render(area, &mut before);
+
+            for _ in 0..3 {
+                assert!(pane.toggle_pending_approval());
+                assert!(!pane.has_active_modal());
+                assert!(pane.has_pending_approval());
+                assert!(pane.terminal_title_requires_action());
+                pane.handle_paste("queued message".into());
+                assert!(
+                    matches!(pane.handle_key_event(KeyCode::Tab.into()), InputResult::Queued { text, .. } if text == "queued message")
+                );
+                pane.pre_draw_tick_at(Instant::now() + APPROVAL_PROMPT_TYPING_IDLE_DELAY);
+                assert!(!pane.has_active_modal());
+                assert!(pane.toggle_pending_approval());
+                let mut after = Buffer::empty(area);
+                pane.view_stack.last().unwrap().render(area, &mut after);
+                assert_eq!(before, after);
+            }
+            while let Ok(event) = rx.try_recv() {
+                assert!(!matches!(event, AppEvent::SubmitThreadOp { .. }));
+            }
+
+            assert!(pane.toggle_pending_approval());
+            let mut second = exec_request();
+            if let ApprovalRequest::Exec(request) = &mut second {
+                request.id = "2".into();
+            }
+            pane.push_approval_request(second, &Features::default());
+            pane.pre_draw_tick_at(Instant::now() + APPROVAL_PROMPT_TYPING_IDLE_DELAY);
+            assert!(!pane.has_active_modal());
+            let mut minimized = Buffer::empty(area);
+            pane.as_renderable_with_options(ComposerRenderOptions::default())
+                .render(area, &mut minimized);
+            let rendered = snapshot_buffer(&minimized);
+            assert!(
+                rendered.contains("2 approvals · f5 to review"),
+                "{mode:?}: {rendered}"
+            );
+            assert!(pane.dismiss_app_server_request(&resolved));
+            assert!(pane.has_pending_approval());
+            assert!(pane.toggle_pending_approval());
+            pane.handle_key_event(KeyCode::Char('y').into());
+            assert!(!pane.has_pending_approval());
+            assert!(!pane.toggle_pending_approval());
+        }
+    }
+
+    #[test]
+    fn approval_waits_until_draft_is_empty_even_after_typing_stops() {
+        let (tx, _rx) = unbounded_channel();
+        let mut pane = test_pane_with_disable_paste_burst(
+            AppEventSender::new(tx),
+            /*disable_paste_burst*/ true,
+        );
+        pane.set_approval_prompt_mode(codex_config::types::ApprovalPromptMode::WhenInputEmpty);
+        pane.handle_paste("draft".into());
+        pane.push_approval_request(exec_request(), &Features::default());
+        pane.pre_draw_tick_at(Instant::now() + APPROVAL_PROMPT_TYPING_IDLE_DELAY);
+        assert!(!pane.has_active_modal());
+        assert_eq!(pane.composer_text(), "draft");
+
+        for _ in 0..5 {
+            pane.handle_key_event(KeyCode::Backspace.into());
+        }
+        assert!(pane.composer_is_empty());
+        let idle_at = pane
+            .last_composer_activity_at
+            .expect("deletion records activity")
+            + APPROVAL_PROMPT_TYPING_IDLE_DELAY;
+        pane.pre_draw_tick_at(idle_at);
+        assert!(pane.has_active_modal());
+    }
+
+    #[test]
+    fn pending_approval_modes_cover_all_approval_kinds_and_remote_dismissal() {
+        let thread_id = codex_protocol::ThreadId::new();
+        let requests = [
+            exec_request(),
+            ApprovalRequest::ApplyPatch(ApplyPatchApprovalRequest {
+                thread_id,
+                thread_label: None,
+                id: "patch".into(),
+                reason: None,
+                cwd: codex_utils_absolute_path::AbsolutePathBuf::current_dir().unwrap(),
+                changes: Default::default(),
+            }),
+            ApprovalRequest::Permissions(PermissionsApprovalRequest {
+                thread_id,
+                thread_label: None,
+                call_id: "permissions".into(),
+                environment_id: None,
+                reason: None,
+                permissions: Default::default(),
+            }),
+            ApprovalRequest::McpElicitation(McpElicitationApprovalRequest {
+                thread_id,
+                thread_label: None,
+                server_name: "example".into(),
+                environment_id: None,
+                request_id: codex_app_server_protocol::RequestId::String("mcp".into()),
+                message: "Allow this tool?".into(),
+            }),
+        ];
+        for mode in [
+            codex_config::types::ApprovalPromptMode::Manual,
+            codex_config::types::ApprovalPromptMode::WhenInputEmpty,
+        ] {
+            for request in &requests {
+                let (tx, _rx) = unbounded_channel();
+                let mut pane = test_pane(AppEventSender::new(tx));
+                pane.set_approval_prompt_mode(mode);
+                pane.handle_paste("keep draft".into());
+                pane.push_approval_request(request.clone(), &Features::default());
+                pane.pre_draw_tick_at(Instant::now() + APPROVAL_PROMPT_TYPING_IDLE_DELAY);
+                assert!(!pane.has_active_modal());
+                assert!(pane.terminal_title_requires_action());
+                assert!(pane.open_pending_approval());
+                assert!(pane.has_active_modal());
+                assert_eq!(pane.composer_text(), "keep draft");
+            }
+
+            let (tx, _rx) = unbounded_channel();
+            let mut pane = test_pane(AppEventSender::new(tx));
+            pane.set_approval_prompt_mode(mode);
+            pane.handle_paste("keep draft".into());
+            let request = exec_request();
+            let resolved = ResolvedAppServerRequest::ExecApproval {
+                thread_id: request.thread_id().to_string(),
+                id: "1".into(),
+            };
+            pane.push_approval_request(request, &Features::default());
+            assert!(pane.dismiss_app_server_request(&resolved));
+            assert!(!pane.open_pending_approval());
+            assert!(!pane.terminal_title_requires_action());
+        }
+    }
+
+    #[test]
+    fn approval_hint_and_warning_hint_keep_separate_shortcuts() {
+        let (tx, _rx) = unbounded_channel();
+        let mut pane = test_pane(AppEventSender::new(tx));
+        pane.set_approval_prompt_mode(codex_config::types::ApprovalPromptMode::Manual);
+        pane.set_task_running(true);
+        pane.handle_paste("keep draft".into());
+        pane.push_approval_request(exec_request(), &Features::default());
+        let options = ComposerRenderOptions {
+            warning_count: 2,
+            separate_status_line: true,
+            ..Default::default()
+        };
+        let area = Rect::new(0, 0, 120, 10);
+        let mut buffer = Buffer::empty(area);
+        pane.as_renderable_with_options(options)
+            .render(area, &mut buffer);
+        let text = snapshot_buffer(&buffer);
+        assert!(text.contains("tab to queue message"), "{text}");
+        assert!(text.contains("2 warnings · f2 to view"), "{text}");
+        assert!(text.contains("1 approval · f5 to review"), "{text}");
+        let warning_position = buffer
+            .area
+            .positions()
+            .find(|position| pane.warning_notice_contains(*position))
+            .expect("warning hit area");
+        let approval_position = buffer
+            .area
+            .positions()
+            .find(|position| pane.approval_notice_contains(*position))
+            .expect("approval hit area");
+        assert!(!pane.approval_notice_contains(warning_position));
+        assert!(!pane.warning_notice_contains(approval_position));
     }
 
     #[test]

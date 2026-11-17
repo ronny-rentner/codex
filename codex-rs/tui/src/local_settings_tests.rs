@@ -29,6 +29,7 @@ async fn launch_screen_mode_survives_configuration_reload() -> anyhow::Result<()
     config.tui_auto_recap = true;
     config.tui_effects.starfield = true;
     config.disable_paste_burst = false;
+    config.tui_approval_prompt_mode = codex_config::types::ApprovalPromptMode::Manual;
     config.show_tooltips = true;
 
     for (alternate_screen, owned, expected_mode, expected_alt) in [
@@ -56,6 +57,7 @@ async fn launch_screen_mode_survives_configuration_reload() -> anyhow::Result<()
         reloaded_config.tui_auto_recap = false;
         reloaded_config.tui_effects.starfield = false;
         reloaded_config.disable_paste_burst = true;
+        reloaded_config.tui_approval_prompt_mode = codex_config::types::ApprovalPromptMode::Auto;
         reloaded_config.show_tooltips = false;
         let mut expected_reload = LocalSettings::from(&reloaded_config);
         expected_reload.transcript_mode = expected_mode;
@@ -64,6 +66,7 @@ async fn launch_screen_mode_survives_configuration_reload() -> anyhow::Result<()
         expected_reload.tui.auto_recap = local.tui.auto_recap;
         expected_reload.tui.effects.starfield = local.tui.effects.starfield;
         expected_reload.tui.disable_paste_burst = local.tui.disable_paste_burst;
+        expected_reload.tui.approval_prompt_mode = local.tui.approval_prompt_mode;
         expected_reload.tui.show_tooltips = local.tui.show_tooltips;
         assert_eq!(local.reloaded(&reloaded_config), expected_reload);
 
@@ -127,6 +130,7 @@ async fn local_load_preserves_defaults_and_resolved_overrides() -> anyhow::Resul
             r#"
 [tui]
 animations = false
+approval_prompt_mode = "manual"
 show_tooltips = false
 show_server_version_notice = false
 auto_recap = false

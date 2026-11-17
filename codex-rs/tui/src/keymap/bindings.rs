@@ -146,6 +146,8 @@ impl KeymapActionId {
             return false;
         }
         match (self.context, other.context) {
+            (Global, KeymapContext::Approval) => self.action == "open_approvals",
+            (KeymapContext::Approval, Global) => other.action == "open_approvals",
             // Presets cannot open while a list owns input.
             (Chat, List) => self.action != "open_presets",
             (List, Chat) => other.action != "open_presets",
@@ -153,11 +155,11 @@ impl KeymapActionId {
             // Activity focus, Find, and selection remain available during list navigation.
             (Global, List) => matches!(
                 self.action,
-                "focus_activity" | "find_transcript" | "select_transcript"
+                "focus_activity" | "find_transcript" | "select_transcript" | "open_approvals"
             ),
             (List, Global) => matches!(
                 other.action,
-                "focus_activity" | "find_transcript" | "select_transcript"
+                "focus_activity" | "find_transcript" | "select_transcript" | "open_approvals"
             ),
 
             _ => self.context.overlaps(other.context),
@@ -344,6 +346,7 @@ define_runtime_action_bindings! {
         move_divider_right,
         toggle_pane_zoom,
         open_warnings => runtime_only,
+        open_approvals,
         open_external_editor,
         copy,
         clear_terminal,

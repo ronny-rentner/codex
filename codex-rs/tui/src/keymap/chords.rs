@@ -236,6 +236,9 @@ impl KeymapContextSet {
             return self.0 & TRANSCRIPT_SELECT != 0;
         }
         if action.context == KeymapContext::Global {
+            if action.action == "open_approvals" && self.contains(KeymapContext::Approval) {
+                return true;
+            }
             match action.action {
                 "change_host" => return self.0 & BACKEND_CYCLING != 0,
                 "choose_cloud_environment" => return self.0 & CLOUD_ENVIRONMENT_SELECTION != 0,

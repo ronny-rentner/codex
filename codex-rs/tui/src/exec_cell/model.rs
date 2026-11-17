@@ -6,8 +6,10 @@
 //! example, an orphan end that should render as a separate history entry).
 //! Transcript-only reasoning stays inside exploration groups so it does not split their
 //! compact display, while the expanded transcript retains its position between commands.
+//! Pending approval IDs identify their command until resolution or command completion.
 
 use std::borrow::Cow;
+use std::collections::HashMap;
 use std::time::Duration;
 use std::time::Instant;
 
@@ -97,6 +99,7 @@ pub(crate) struct ExecCall {
 #[derive(Debug)]
 pub(crate) struct ExecCell {
     pub(crate) group: ActivityGroup<ExecCall>,
+    pending_approvals: HashMap<String, String>,
     animations_enabled: bool,
 }
 
@@ -104,8 +107,35 @@ impl ExecCell {
     pub(crate) fn new(call: ExecCall, animations_enabled: bool) -> Self {
         Self {
             group: ActivityGroup::new(vec![call]),
+            pending_approvals: HashMap::new(),
             animations_enabled,
         }
+    }
+
+    pub(crate) fn request_approval(&mut self, call_id: &str, approval_id: String) -> bool {
+        if !self
+            .group
+            .calls
+            .iter()
+            .any(|call| call.call_id == call_id && call.duration.is_none())
+        {
+            return false;
+        }
+        self.pending_approvals
+            .insert(approval_id, call_id.to_owned());
+        true
+    }
+
+    pub(crate) fn resolve_approval(&mut self, approval_id: &str) -> bool {
+        self.pending_approvals.remove(approval_id).is_some()
+    }
+
+    pub(super) fn awaiting_approval(&self, call_id: &str) -> bool {
+        self.pending_approvals.values().any(|id| id == call_id)
+    }
+
+    pub(super) fn has_pending_approval(&self) -> bool {
+        !self.pending_approvals.is_empty()
     }
 
     pub(crate) fn add_call(
@@ -176,6 +206,7 @@ impl ExecCell {
         call.output = Some(output);
         call.duration = Some(duration);
         call.start_time = None;
+        self.pending_approvals.retain(|_, id| id != call_id);
         true
     }
 
@@ -185,6 +216,7 @@ impl ExecCell {
     }
 
     pub(crate) fn mark_failed(&mut self) {
+        self.pending_approvals.clear();
         for call in self.group.calls.iter_mut() {
             if call.duration.is_none() {
                 let elapsed = call

@@ -624,6 +624,10 @@ impl BottomPaneView for ApprovalOverlay {
         self.done
     }
 
+    fn approval_count(&self) -> usize {
+        usize::from(self.current_request.is_some() && !self.current_complete) + self.queue.len()
+    }
+
     fn current_patch_approval(&self) -> Option<&ApplyPatchApprovalRequest> {
         let ApprovalRequest::ApplyPatch(patch) = self.current_request.as_ref()? else {
             return None;

@@ -198,6 +198,55 @@ pub(crate) fn notification_condition(
     }
 }
 
+pub(crate) fn approval_prompt_mode(
+    tui: &codex_config::types::Tui,
+    keymap: &ListKeymap,
+) -> SelectionViewParams {
+    use codex_config::types::ApprovalPromptMode;
+
+    let modes = [
+        (
+            "Automatic (default)",
+            "Open after typing has been idle",
+            ApprovalPromptMode::Auto,
+        ),
+        (
+            "When input is empty",
+            "Keep approvals pending while the composer has a draft",
+            ApprovalPromptMode::WhenInputEmpty,
+        ),
+        (
+            "Manual",
+            "Open each pending approval using its footer shortcut",
+            ApprovalPromptMode::Manual,
+        ),
+    ];
+    SelectionViewParams {
+        title: Some("Approval prompts".into()),
+        footer_hint: Some(picker_hint_line_for_keymap(keymap)),
+        initial_selected_idx: modes
+            .iter()
+            .position(|(_, _, mode)| *mode == tui.approval_prompt_mode),
+        allow_input_when_disconnected: true,
+        items: modes
+            .into_iter()
+            .map(|(label, description, mode)| SelectionItem {
+                name: label.into(),
+                description: Some(description.into()),
+                is_current: mode == tui.approval_prompt_mode,
+                actions: vec![Box::new(move |tx| {
+                    tx.send(AppEvent::SaveConfigPreference(
+                        ConfigPreference::ApprovalPromptMode(mode),
+                    ));
+                })],
+                dismiss_on_select: true,
+                ..Default::default()
+            })
+            .collect(),
+        ..SelectionViewParams::picker()
+    }
+}
+
 pub(crate) fn copy_on_select(
     tui: &codex_config::types::Tui,
     keymap: &ListKeymap,

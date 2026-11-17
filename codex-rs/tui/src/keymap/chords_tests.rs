@@ -32,6 +32,31 @@ fn bindings(specs: &[&str]) -> KeybindingsSpec {
 }
 
 #[test]
+fn approval_toggle_chord_remains_available_inside_the_dialog() {
+    let mut config = TuiKeymap::default();
+    config.global.open_approvals = Some(binding("f12 a"));
+    let runtime = RuntimeKeymap::from_config(&config).unwrap();
+    for contexts in [
+        KeymapContextSet::new(KeymapContext::Global),
+        KeymapContextSet::new(KeymapContext::Approval).with(KeymapContext::List),
+    ] {
+        let mut matcher = KeyChordMatcher::default();
+        assert!(matches!(
+            matcher.advance(KeyCode::F(12).into(), &runtime.chords, contexts),
+            KeyChordMatch::Pending(_)
+        ));
+        let KeyChordMatch::Completed(event) =
+            matcher.advance(KeyCode::Char('a').into(), &runtime.chords, contexts)
+        else {
+            panic!("approval toggle chord must complete");
+        };
+        assert!(runtime.app.open_approvals.is_pressed(event));
+    }
+    config.approval.approve = Some(binding("f12 a"));
+    assert!(RuntimeKeymap::from_config(&config).is_err());
+}
+
+#[test]
 fn rejects_fixed_resume_picker_keys_inside_list_chords() {
     for (chord, reserved_action) in [
         ("ctrl-c home", "cancel"),

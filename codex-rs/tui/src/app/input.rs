@@ -677,6 +677,16 @@ impl App {
         }
 
         let app_keymap_shortcuts_available = self.app_keymap_shortcuts_available();
+        if self.overlay.is_none()
+            && self
+                .chat_widget
+                .keymap_contexts()
+                .contains(crate::keymap::KeymapContext::Approval)
+            && self.keymap.app.open_approvals.is_pressed(key_event)
+        {
+            self.chat_widget.toggle_pending_approval();
+            return;
+        }
         if app_keymap_shortcuts_available
             && self
                 .handle_shared_app_keymap_action(tui, app_server, key_event)
@@ -801,6 +811,10 @@ impl App {
         if self.keymap.app.open_warnings.is_pressed(key_event) {
             self.verify_managed_daemon().await;
             self.chat_widget.open_warnings(&self.transcript_cells);
+            return true;
+        }
+        if self.keymap.app.open_approvals.is_pressed(key_event) {
+            self.chat_widget.toggle_pending_approval();
             return true;
         }
         let side_toggle_bindings = &self.keymap.app.toggle_side_conversation;

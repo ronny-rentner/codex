@@ -8,6 +8,7 @@
 //! Hidden suggestions retain their query and selection until their input owner returns.
 //! A pending quit contributes a derived release hint without changing stored footer state.
 //! Warning notices use the passive hint row, including while typing, and yield to input controls.
+//! Pending approvals have their own notice and shortcut alongside warnings.
 //! Only the two base composer modes opt into fresh-thread decoration; queries and help do not.
 //! Shortcut help occupies the space above the composer and keeps its close hint on the final row.
 //! Passive transcript hints retain the shortcuts entry when it fits beside the complete hint.
@@ -79,6 +80,7 @@ pub(crate) struct ComposerRenderOptions<'a> {
     pub(crate) composer_gap: Option<&'a crate::bottom_pane::ComposerGap>,
     pub(crate) working_tip: Option<&'a crate::turn_tip::TurnTip>,
     pub(crate) warning_count: usize,
+    pub(crate) approval_count: usize,
     pub(crate) textarea_right_reserve: u16,
     /// Fullscreen scales the footer cap with the composer budget. Inline scrollback allows two rows.
     pub(crate) separate_status_line: bool,
@@ -312,8 +314,10 @@ impl super::ChatComposer {
         buf: &mut Buffer,
         footer: &TranscriptFooter,
         warning_area: Option<Rect>,
+        approval_area: Option<Rect>,
     ) {
         let hint_area = warning_notice::before_warning(hint_area, warning_area);
+        let hint_area = super::approval_notice::before_approval(hint_area, approval_area);
         if hint_area.is_empty() {
             return;
         }
@@ -392,7 +396,9 @@ pub(super) struct FooterState {
     pub(super) show_transcript_key: Option<ShortcutHint>,
     pub(super) show_warnings_key: Option<ShortcutHint>,
     pub(super) warning_notice_area: std::cell::Cell<Option<Rect>>,
-    pub(super) selection_revision: std::cell::Cell<(usize, bool)>,
+    pub(super) show_approvals_key: Option<ShortcutHint>,
+    pub(super) approval_notice_area: std::cell::Cell<Option<Rect>>,
+    pub(super) selection_revision: std::cell::Cell<(usize, usize, bool)>,
     pub(super) find_transcript_key: Option<ShortcutHint>,
     pub(super) focus_activity_key: Option<ShortcutHint>,
     pub(super) insert_newline_key: Option<ShortcutHint>,

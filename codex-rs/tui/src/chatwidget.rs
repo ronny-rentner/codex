@@ -1050,6 +1050,13 @@ impl ChatWidget {
     }
 
     pub(crate) fn dismiss_app_server_request(&mut self, request: &ResolvedAppServerRequest) {
+        if let ResolvedAppServerRequest::ExecApproval { thread_id, id } = request
+            && self
+                .thread_id
+                .is_some_and(|current| current.to_string() == *thread_id)
+        {
+            self.resolve_exec_approval(id);
+        }
         // A remotely resolved request must not remain user-actionable. It may be
         // materialized in the bottom pane or still deferred behind active streaming.
         let request_thread_id = match request {
