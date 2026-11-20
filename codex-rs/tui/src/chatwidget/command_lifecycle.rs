@@ -146,6 +146,10 @@ impl ChatWidget {
         else {
             return;
         };
+        self.app_event_tx.send(AppEvent::ClearExecApprovals {
+            thread_id: self.thread_id,
+            call_id: Some(id.clone()),
+        });
         if is_unified_exec_source(*source) {
             if let Some(process_id) = process_id.as_deref()
                 && self

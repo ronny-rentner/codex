@@ -3081,9 +3081,7 @@ async fn ambient_pet_hides_notification_text_overlay() {
     }
 }
 
-// Snapshot test: status widget + approval modal active together
-// The modal takes precedence visually; this captures the layout with a running
-// task (status indicator active) while an approval request is shown.
+// The running-task status remains visible above the approval dialog.
 #[tokio::test]
 async fn status_widget_and_approval_modal_snapshot() {
     use crate::approval_events::ExecApprovalRequestEvent;

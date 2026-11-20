@@ -685,6 +685,8 @@ impl App {
             && self.keymap.app.open_approvals.is_pressed(key_event)
         {
             self.chat_widget.toggle_pending_approval();
+            // Restore transcript rows displaced by the approval dialog.
+            self.schedule_immediate_resize_reflow(tui);
             return;
         }
         if app_keymap_shortcuts_available

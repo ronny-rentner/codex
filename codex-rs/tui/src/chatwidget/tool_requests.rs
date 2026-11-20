@@ -324,6 +324,11 @@ impl ChatWidget {
         {
             self.bump_active_cell_revision();
         }
+        self.app_event_tx.send(AppEvent::ExecApprovalRequested {
+            thread_id: self.thread_id,
+            call_id: ev.call_id.clone(),
+            approval_id: ev.effective_approval_id(),
+        });
         let subject = if ev.kind == CommandExecutionApprovalKind::WriteStdin {
             "send terminal input".to_string()
         } else if let Some(network) = &ev.network_approval_context {
@@ -356,6 +361,10 @@ impl ChatWidget {
     }
 
     pub(crate) fn resolve_exec_approval(&mut self, approval_id: &str) {
+        self.app_event_tx.send(AppEvent::ExecApprovalResolved {
+            thread_id: self.thread_id,
+            approval_id: approval_id.to_owned(),
+        });
         if let Some(cell) = self
             .transcript
             .active_cell
@@ -370,6 +379,11 @@ impl ChatWidget {
 
     pub(crate) fn handle_apply_patch_approval_now(&mut self, ev: ApplyPatchApprovalRequestEvent) {
         self.flush_answer_stream_with_separator();
+        self.app_event_tx.send(AppEvent::UpdatePatchApproval {
+            thread_id: self.thread_id,
+            call_id: Some(ev.call_id.clone()),
+            state: history_cell::PatchApprovalState::Pending,
+        });
 
         let changed_paths = ev.changes.keys().cloned().collect();
         let request = ApprovalRequest::ApplyPatch(ApplyPatchApprovalRequest {
@@ -390,6 +404,18 @@ impl ChatWidget {
         self.notify(Notification::EditApprovalRequested {
             cwd: self.config.cwd.to_path_buf(),
             changes: changed_paths,
+        });
+    }
+
+    pub(crate) fn resolve_patch_approval(&mut self, call_id: &str, declined: bool) {
+        self.app_event_tx.send(AppEvent::UpdatePatchApproval {
+            thread_id: self.thread_id,
+            call_id: Some(call_id.to_owned()),
+            state: if declined {
+                history_cell::PatchApprovalState::Declined
+            } else {
+                history_cell::PatchApprovalState::Resolved
+            },
         });
     }
 

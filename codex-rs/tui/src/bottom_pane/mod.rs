@@ -2602,6 +2602,26 @@ impl BottomPane {
         if let Some(view) = views.last() {
             if view.presentation() == ViewPresentation::Centered {
                 RenderableItem::Owned(Box::new(view_stack::ViewStack(views)))
+            } else if view.approval_count() > 0 {
+                let mut flex = FlexRenderable::new();
+                if let Some(status) = self.status_widget() {
+                    flex.push(
+                        /*flex*/ 0,
+                        RenderableItem::Owned(Box::new(status.with_timer(&self.status_timer))),
+                    );
+                    flex.push(/*flex*/ 0, RenderableItem::Owned("".into()));
+                }
+                flex.push(
+                    /*flex*/ 1,
+                    RenderableItem::Owned(Box::new(
+                        pending_input_preview::PendingInputPreviewContent(
+                            &self.pending_input_preview,
+                            pending_input_preview::PreviewContext::Approval,
+                        ),
+                    )),
+                );
+                flex.push(/*flex*/ 0, RenderableItem::Borrowed(view.as_ref()));
+                RenderableItem::Owned(Box::new(flex))
             } else {
                 RenderableItem::Borrowed(view.as_ref())
             }
@@ -2674,6 +2694,7 @@ impl BottomPane {
                     RenderableItem::Owned(Box::new(
                         pending_input_preview::PendingInputPreviewContent(
                             &self.pending_input_preview,
+                            pending_input_preview::PreviewContext::Questions,
                         ),
                     ))
                 } else {
@@ -3406,6 +3427,59 @@ mod tests {
     }
 
     #[test]
+    fn queued_input_and_status_stay_visible_when_approvals_open_and_minimize() {
+        use codex_config::types::ApprovalPromptMode;
+        for mode in [
+            ApprovalPromptMode::WhenInputEmpty,
+            ApprovalPromptMode::Manual,
+        ] {
+            for width in [48, 100] {
+                let (tx, _rx) = unbounded_channel();
+                let mut pane = test_pane_with_disable_paste_burst(AppEventSender::new(tx), true);
+                pane.set_approval_prompt_mode(mode);
+                pane.set_task_running(true);
+                pane.handle_paste("My queued thought".into());
+                pane.push_approval_request(exec_request(), &Features::default());
+                assert!(!pane.has_active_modal());
+                assert!(matches!(
+                    pane.handle_key_event(KeyCode::Tab.into()),
+                    InputResult::Queued { text, .. } if text == "My queued thought"
+                ));
+                pane.set_pending_input_preview(vec!["My queued thought".into()], vec![], vec![]);
+                pane.pre_draw_tick_at(Instant::now() + APPROVAL_PROMPT_TYPING_IDLE_DELAY);
+                if mode == ApprovalPromptMode::Manual {
+                    assert!(pane.toggle_pending_approval());
+                }
+                for _ in 0..2 {
+                    assert!(pane.has_active_modal());
+                    let height = pane.desired_height(width);
+                    let text = render_snapshot(&pane, Rect::new(0, 0, width, height));
+                    let queued = text
+                        .find("My queued thought")
+                        .expect("queued message remains visible");
+                    let approval = text
+                        .find("Would you like")
+                        .expect("approval remains visible");
+                    let status = text
+                        .find("Working")
+                        .expect("working status remains visible");
+                    assert!(status < queued, "{text}");
+                    assert!(queued < approval, "{text}");
+                    assert!(text.contains("Yes, proceed"), "{text}");
+                    assert!(!text.contains("edit last queued message"), "{text}");
+                    assert!(pane.toggle_pending_approval());
+                    let text =
+                        render_snapshot(&pane, Rect::new(0, 0, width, pane.desired_height(width)));
+                    assert!(text.contains("Working"), "{text}");
+                    assert!(text.contains("My queued thought"), "{text}");
+                    assert!(!text.contains("Would you like"), "{text}");
+                    assert!(pane.toggle_pending_approval());
+                }
+            }
+        }
+    }
+
+    #[test]
     fn minimized_approvals_preserve_selection_and_allow_queueing_in_every_mode() {
         use codex_config::types::ApprovalPromptMode;
         for mode in [
@@ -3919,7 +3993,7 @@ mod tests {
         // Start a running task so the status indicator is active above the composer.
         pane.set_task_running(/*running*/ true);
 
-        // Push an approval modal (e.g., command approval) which should hide the status view.
+        // Push an approval modal while the task is still running.
         pane.push_approval_request(exec_request(), &features);
 
         // Simulate pressing 'n' (No) on the modal.

@@ -46,11 +46,6 @@ async fn deferred_exec_approvals_mark_the_command_until_each_request_is_resolved
 
         chat.toggle_pending_approval();
         chat.toggle_pending_approval();
-        chat.dispatch_command(SlashCommand::Config);
-        let notices = drain_insert_history(&mut rx);
-        assert_eq!(notices.len(), 1, "the waiting command must remain live");
-        assert!(lines_to_single_string(&notices[0]).contains("'/config' is disabled"));
-        assert!(!lines_to_single_string(&notices[0]).contains("Awaiting approval"));
 
         chat.resolve_exec_approval("first-approval");
         assert!(

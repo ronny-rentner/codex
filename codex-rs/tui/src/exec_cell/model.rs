@@ -10,6 +10,7 @@
 
 use std::borrow::Cow;
 use std::collections::HashMap;
+use std::sync::RwLock;
 use std::time::Duration;
 use std::time::Instant;
 
@@ -99,7 +100,7 @@ pub(crate) struct ExecCall {
 #[derive(Debug)]
 pub(crate) struct ExecCell {
     pub(crate) group: ActivityGroup<ExecCall>,
-    pending_approvals: HashMap<String, String>,
+    pending_approvals: RwLock<HashMap<String, String>>,
     animations_enabled: bool,
 }
 
@@ -107,12 +108,12 @@ impl ExecCell {
     pub(crate) fn new(call: ExecCall, animations_enabled: bool) -> Self {
         Self {
             group: ActivityGroup::new(vec![call]),
-            pending_approvals: HashMap::new(),
+            pending_approvals: RwLock::new(HashMap::new()),
             animations_enabled,
         }
     }
 
-    pub(crate) fn request_approval(&mut self, call_id: &str, approval_id: String) -> bool {
+    pub(crate) fn request_approval(&self, call_id: &str, approval_id: String) -> bool {
         if !self
             .group
             .calls
@@ -122,20 +123,44 @@ impl ExecCell {
             return false;
         }
         self.pending_approvals
+            .write()
+            .expect("pending approvals lock poisoned")
             .insert(approval_id, call_id.to_owned());
         true
     }
 
-    pub(crate) fn resolve_approval(&mut self, approval_id: &str) -> bool {
-        self.pending_approvals.remove(approval_id).is_some()
+    pub(crate) fn resolve_approval(&self, approval_id: &str) -> bool {
+        self.pending_approvals
+            .write()
+            .expect("pending approvals lock poisoned")
+            .remove(approval_id)
+            .is_some()
+    }
+
+    pub(crate) fn clear_approvals(&self, call_id: Option<&str>) -> bool {
+        let mut pending = self
+            .pending_approvals
+            .write()
+            .expect("pending approvals lock poisoned");
+        let previous = pending.len();
+        pending.retain(|_, id| call_id.is_some_and(|call_id| id != call_id));
+        previous != pending.len()
     }
 
     pub(super) fn awaiting_approval(&self, call_id: &str) -> bool {
-        self.pending_approvals.values().any(|id| id == call_id)
+        self.pending_approvals
+            .read()
+            .expect("pending approvals lock poisoned")
+            .values()
+            .any(|id| id == call_id)
     }
 
     pub(crate) fn has_pending_approval(&self) -> bool {
-        !self.pending_approvals.is_empty()
+        !self
+            .pending_approvals
+            .read()
+            .expect("pending approvals lock poisoned")
+            .is_empty()
     }
 
     pub(crate) fn add_call(
@@ -206,7 +231,10 @@ impl ExecCell {
         call.output = Some(output);
         call.duration = Some(duration);
         call.start_time = None;
-        self.pending_approvals.retain(|_, id| id != call_id);
+        self.pending_approvals
+            .get_mut()
+            .expect("pending approvals lock poisoned")
+            .retain(|_, id| id != call_id);
         true
     }
 
@@ -216,7 +244,10 @@ impl ExecCell {
     }
 
     pub(crate) fn mark_failed(&mut self) {
-        self.pending_approvals.clear();
+        self.pending_approvals
+            .get_mut()
+            .expect("pending approvals lock poisoned")
+            .clear();
         for call in self.group.calls.iter_mut() {
             if call.duration.is_none() {
                 let elapsed = call
