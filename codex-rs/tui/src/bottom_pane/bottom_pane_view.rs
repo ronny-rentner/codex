@@ -187,6 +187,11 @@ pub(crate) trait BottomPaneView: Renderable {
         None
     }
 
+    /// Number of unanswered approvals retained when this view is minimized.
+    fn approval_count(&self) -> usize {
+        0
+    }
+
     /// Try to handle approval request; return the original value if not
     /// consumed.
     fn try_consume_approval_request(

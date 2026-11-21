@@ -155,7 +155,10 @@ impl ChatWidget {
                 .questions
                 .as_ref()
                 .is_some_and(|q| q.expanded)
-            || self.has_pending_protected_request()
+            || self.interrupts.has_pending_prompt()
+            || (self.local_settings.tui.approval_prompt_mode
+                == codex_config::types::ApprovalPromptMode::Auto
+                && self.bottom_pane.has_pending_approval())
             || !self.bottom_pane.composer_input_enabled()
         {
             return;

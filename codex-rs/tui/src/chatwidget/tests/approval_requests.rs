@@ -5,6 +5,87 @@ use super::*;
 use pretty_assertions::assert_eq;
 
 #[tokio::test]
+async fn deferred_exec_approvals_mark_the_command_until_each_request_is_resolved() {
+    for command in ["date", "cat Cargo.toml"] {
+        let (mut chat, mut rx, _op_rx) = make_chatwidget_manual(None).await;
+        chat.thread_id = Some(ThreadId::new());
+        chat.bottom_pane
+            .set_approval_prompt_mode(codex_config::types::ApprovalPromptMode::Manual);
+        chat.on_task_started();
+        let item = begin_exec(&mut chat, "command", command);
+        drain_insert_history(&mut rx);
+        for id in ["first-approval", "second-approval"] {
+            let request = ExecApprovalRequestEvent {
+                kind: Default::default(),
+                call_id: "command".into(),
+                approval_id: Some(id.into()),
+                turn_id: "turn".into(),
+                environment_id: None,
+                command: vec!["bash".into(), "-lc".into(), command.into()],
+                cwd: chat.config.cwd.clone(),
+                reason: None,
+                network_approval_context: None,
+                proposed_execpolicy_amendment: None,
+                proposed_network_policy_amendments: None,
+                additional_permissions: None,
+                available_decisions: None,
+            };
+            handle_exec_approval_request(&mut chat, id, request);
+        }
+        let cell = chat.transcript.active_cell.as_ref().unwrap();
+        let displayed = cell.display_lines(80);
+        assert!(lines_to_single_string(&displayed).contains("⚠ Awaiting approval"));
+        assert_eq!(
+            displayed[0].spans[0].style.fg,
+            Some(ratatui::style::Color::Red)
+        );
+        let compact = crate::terminal_hyperlinks::visible_lines(cell.compact_hyperlink_lines(80));
+        assert!(lines_to_single_string(&compact).contains("⚠ Awaiting approval"));
+        assert!(lines_to_single_string(&cell.transcript_lines(80)).contains("⚠ Awaiting approval"));
+        assert!(!chat.has_active_modal());
+
+        chat.toggle_pending_approval();
+        chat.toggle_pending_approval();
+
+        chat.resolve_exec_approval("first-approval");
+        assert!(
+            lines_to_single_string(
+                &chat
+                    .transcript
+                    .active_cell
+                    .as_ref()
+                    .unwrap()
+                    .display_lines(80)
+            )
+            .contains("Awaiting approval")
+        );
+        chat.dismiss_app_server_request(&ResolvedAppServerRequest::ExecApproval {
+            thread_id: chat.thread_id.unwrap().to_string(),
+            id: "second-approval".into(),
+        });
+        assert!(
+            !lines_to_single_string(
+                &chat
+                    .transcript
+                    .active_cell
+                    .as_ref()
+                    .unwrap()
+                    .display_lines(80)
+            )
+            .contains("Awaiting approval")
+        );
+
+        end_exec(&mut chat, item, "done", "", 0);
+        chat.flush_active_cell();
+        let completed = drain_insert_history(&mut rx);
+        assert_eq!(completed.len(), 1, "the command must appear only once");
+        for lines in completed {
+            assert!(!lines_to_single_string(&lines).contains("Awaiting approval"));
+        }
+    }
+}
+
+#[tokio::test]
 async fn exec_approval_emits_proposed_command_and_decision_history() {
     let (mut chat, mut rx, _op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
 

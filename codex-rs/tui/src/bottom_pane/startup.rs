@@ -130,9 +130,9 @@ impl BottomPane {
         }
     }
 
-    /// Return whether an approval is waiting to become visible after typing stops.
+    /// Return whether an approval is waiting for automatic or explicit opening.
     pub(crate) fn has_pending_approval(&self) -> bool {
-        !self.delayed_approval_requests.is_empty()
+        !self.delayed_approval_requests.is_empty() || self.minimized_approval_view.is_some()
     }
 
     pub(crate) fn composer_paste_deadline(&self) -> Option<Instant> {

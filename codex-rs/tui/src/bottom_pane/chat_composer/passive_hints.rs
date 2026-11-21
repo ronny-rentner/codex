@@ -28,6 +28,7 @@ enum Kind {
     Ide,
     Context,
     Warning,
+    Approval,
 }
 
 use Kind::*;
@@ -143,9 +144,11 @@ impl Hints {
             (Shortcuts, None),
             (Plan, Some(1)),
             (Warning, Some(1)),
+            (Approval, Some(1)),
             (Ide, Some(1)),
             (Action, Some(1)),
             (Warning, Some(2)),
+            (Approval, Some(2)),
             (Agents, None),
         ] {
             if p[kind.row(two)].width() <= width {
@@ -176,8 +179,8 @@ impl Hints {
             }
         }
         for kind in [
-            Action, Side, Shell, Vim, Plan, Goal, Ide, Warning, Context, SideNav, AgentName,
-            Agents, Shortcuts,
+            Approval, Action, Side, Shell, Vim, Plan, Goal, Ide, Warning, Context, SideNav,
+            AgentName, Agents, Shortcuts,
         ] {
             if !overflow[kind.row(two)] {
                 continue;
@@ -192,15 +195,16 @@ impl Hints {
         self.placement(two)
     }
 
-    pub(super) fn render(mut self, area: Rect, buf: &mut Buffer) -> Option<Rect> {
+    pub(super) fn render(mut self, area: Rect, buf: &mut Buffer) -> (Option<Rect>, Option<Rect>) {
         if area.is_empty() {
-            return None;
+            return (None, None);
         }
         let two = area.height > 1;
         let rows = self.fit(usize::from(area.width), two);
         self.labels.sort_by_key(|label| label.kind);
         let mut cursors = rows.map(|row| [area.x, area.right() - row.right as u16]);
         let mut warning = None;
+        let mut approval = None;
         for label in self.labels {
             let Some((cells, line)) = label.selected.map(|i| &label.forms[i]) else {
                 continue;
@@ -217,6 +221,9 @@ impl Hints {
             if label.kind == Warning {
                 warning = Some(rect);
             }
+            if label.kind == Approval {
+                approval = Some(rect);
+            }
             *x += *cells as u16;
             let end = if label.kind.left() {
                 area.x + rows[row].left as u16
@@ -228,7 +235,7 @@ impl Hints {
                 *x += 3;
             }
         }
-        warning
+        (warning, approval)
     }
 }
 
@@ -328,12 +335,13 @@ impl ChatComposer {
             }
         }
         let show_warning = self.show_warning_notice(options);
+        let show_approval = self.show_approval_notice(options);
         if !self.footer.status_line_enabled
             && !self.footer.context_window_hidden
             && self.footer.side_conversation_context_label.is_none()
             && !self.is_bang_shell_command()
         {
-            if hints.labels.is_empty() && !show_warning {
+            if hints.labels.is_empty() && !show_warning && !show_approval {
                 // A lone context meter retains its existing inset and narrow-width clipping.
                 return None;
             }
@@ -347,6 +355,9 @@ impl ChatComposer {
         }
         if show_warning {
             hints.add(Warning, self.warning_labels(options.warning_count));
+        }
+        if show_approval {
+            hints.add(Approval, self.approval_labels(options.approval_count));
         }
         Some(hints)
     }

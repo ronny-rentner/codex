@@ -1071,6 +1071,21 @@ impl App {
             self.chat_widget.add_error_message(format!(
                 "Failed to resolve app-server request for thread {thread_id}: {err}"
             ));
+        } else if self.chat_widget.thread_id() == Some(thread_id) {
+            match op {
+                AppCommand::ExecApproval { id, .. } => self.chat_widget.resolve_exec_approval(id),
+                AppCommand::PatchApproval { id, decision } => {
+                    self.chat_widget.resolve_patch_approval(
+                        id,
+                        matches!(
+                            decision,
+                            codex_app_server_protocol::FileChangeApprovalDecision::Decline
+                                | codex_app_server_protocol::FileChangeApprovalDecision::Cancel
+                        ),
+                    )
+                }
+                _ => {}
+            }
         }
         if ThreadEventStore::op_can_change_pending_replay_state(op) {
             self.note_thread_outbound_op(thread_id, op).await;

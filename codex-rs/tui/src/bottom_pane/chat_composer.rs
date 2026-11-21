@@ -435,6 +435,7 @@ mod paste_input;
 mod popup_state;
 mod reconnect;
 pub(crate) use reconnect::RestrictedInputMode;
+mod approval_notice;
 mod edit_history;
 mod slash_argument;
 mod slash_input;
@@ -830,6 +831,9 @@ impl ChatComposer {
                 external_editor_key: default_keymap
                     .primary_hint(KeymapContext::Global, "open_external_editor"),
                 warning_notice_area: std::cell::Cell::default(),
+                approval_notice_area: std::cell::Cell::default(),
+                show_approvals_key: default_keymap
+                    .primary_hint(KeymapContext::Global, "open_approvals"),
                 selection_revision: std::cell::Cell::default(),
                 show_warnings_key: default_keymap
                     .primary_hint(KeymapContext::Global, "open_warnings"),
@@ -1138,6 +1142,8 @@ impl ChatComposer {
         self.footer.external_editor_key =
             keymap.primary_hint(KeymapContext::Global, "open_external_editor");
         self.footer.show_warnings_key = keymap.primary_hint(KeymapContext::Global, "open_warnings");
+        self.footer.show_approvals_key =
+            keymap.primary_hint(KeymapContext::Global, "open_approvals");
         self.footer.show_transcript_key =
             keymap.primary_hint(KeymapContext::Global, "open_transcript");
         self.footer.find_transcript_key =
@@ -4800,14 +4806,30 @@ impl ChatComposer {
         };
         let warning_area = warning_notice.as_ref().map(|(area, _)| *area);
         let mut painted_warning = warning_area;
+        let approval_notice = if !options.unfocused && passive.is_none() {
+            self.approval_notice_layout(
+                warning_notice::before_warning(transcript_hint_area, warning_area),
+                options,
+            )
+        } else {
+            None
+        };
+        let approval_area = approval_notice.as_ref().map(|(area, _)| *area);
+        let mut painted_approval = approval_area;
         match (options.footer, passive) {
             _ if options.unfocused => {}
             (_, Some(hints)) => {
                 let hint_area = passive_hints::hint_area(footer_rect);
-                painted_warning = hints.render(hint_area, buf);
+                (painted_warning, painted_approval) = hints.render(hint_area, buf);
             }
             (Some(footer), None) => {
-                self.render_transcript_footer(transcript_hint_area, buf, footer, warning_area);
+                self.render_transcript_footer(
+                    transcript_hint_area,
+                    buf,
+                    footer,
+                    warning_area,
+                    approval_area,
+                );
             }
             (None, None) if self.shortcuts_above_composer(options) => {
                 let props = self.hint_footer_props();
@@ -4817,6 +4839,7 @@ impl ChatComposer {
             }
             (None, None) => {
                 let hint_rect = warning_notice::before_warning(footer_rect, warning_area);
+                let hint_rect = approval_notice::before_approval(hint_rect, approval_area);
                 if let Some(input) = self.draft.textarea.vim_query() {
                     input.render(inset_footer_hint_area(hint_rect), buf);
                 } else if let Some(line) = self.history_search_footer_line() {
@@ -4912,6 +4935,10 @@ impl ChatComposer {
             }
         }
         self.footer.warning_notice_area.set(painted_warning);
+        self.footer.approval_notice_area.set(painted_approval);
+        if let Some((approval_area, line)) = approval_notice {
+            line.render(approval_area, buf);
+        }
         if let Some((warning_area, line)) = warning_notice {
             line.render(warning_area, buf);
         }
@@ -4919,7 +4946,11 @@ impl ChatComposer {
             && !self.popup_active()
             && options.footer.is_none_or(|footer| !footer.is_interactive)
         {
-            let revision = (options.warning_count, self.footer_props().is_task_running);
+            let revision = (
+                options.warning_count,
+                options.approval_count,
+                self.footer_props().is_task_running,
+            );
             let changed = self.footer.selection_revision.replace(revision) != revision;
             let mut selection = selection.borrow_mut();
             selection.register(status.intersection(buf.area), changed);

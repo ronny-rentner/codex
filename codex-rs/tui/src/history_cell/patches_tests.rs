@@ -2,6 +2,49 @@ use super::*;
 use pretty_assertions::assert_eq;
 
 #[test]
+fn patch_approval_is_visible_in_every_transcript_view_and_clears_on_resolution() {
+    let patch = new_patch_event(
+        HashMap::from([(
+            PathBuf::from("sample.txt"),
+            FileChange::Add {
+                content: "new content\n".into(),
+            },
+        )]),
+        Path::new("."),
+    )
+    .with_activity_id("edit".into());
+    for (state, expected) in [
+        (PatchApprovalState::Pending, "Awaiting approval"),
+        (PatchApprovalState::Resolved, "Added sample.txt"),
+        (PatchApprovalState::Pending, "Awaiting approval"),
+        (PatchApprovalState::Declined, "Edit declined"),
+    ] {
+        patch.update_approval(Some("edit"), state);
+        for lines in [
+            patch.display_lines(80),
+            visible_lines(patch.compact_hyperlink_lines(80)),
+            visible_lines(patch.transcript_hyperlink_lines(80)),
+            patch.raw_lines(),
+        ] {
+            let text = Text::from(lines).to_string();
+            assert!(text.contains(expected), "{text}");
+            assert!(text.contains("sample.txt"), "{text}");
+            assert!(text.contains("new content"), "{text}");
+            assert_eq!(
+                text.contains("Awaiting approval"),
+                state == PatchApprovalState::Pending
+            );
+        }
+    }
+    patch.update_approval(Some("edit"), PatchApprovalState::Resolved);
+    assert!(
+        Text::from(patch.display_lines(80))
+            .to_string()
+            .contains("Edit declined")
+    );
+}
+
+#[test]
 fn compact_patches_retain_full_changes_and_failure_details() {
     let patch = new_patch_event(
         HashMap::from([

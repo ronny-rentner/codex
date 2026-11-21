@@ -30,9 +30,11 @@ pub(crate) struct PendingInputPreview {
     interrupt_binding: Option<key_hint::ShortcutHint>,
 }
 
-enum QuestionPresence {
-    Absent,
-    Present,
+#[derive(Clone, Copy)]
+pub(super) enum PreviewContext {
+    Composer,
+    Questions,
+    Approval,
 }
 
 const PREVIEW_LINE_LIMIT: usize = 3;
@@ -82,8 +84,8 @@ impl PendingInputPreview {
         ));
     }
 
-    fn as_renderable(&self, width: u16, questions: QuestionPresence) -> Box<dyn Renderable> {
-        let has_questions = matches!(questions, QuestionPresence::Present);
+    fn as_renderable(&self, width: u16, context: PreviewContext) -> Box<dyn Renderable> {
+        let has_questions = matches!(context, PreviewContext::Questions);
         if (self.pending_steers.is_empty()
             && self.rejected_steers.is_empty()
             && self.queued_messages.is_empty()
@@ -97,7 +99,9 @@ impl PendingInputPreview {
 
         if !self.pending_steers.is_empty() {
             let mut header = vec!["Messages to be submitted after next tool call".into()];
-            if let Some(interrupt_binding) = self.interrupt_binding {
+            if !matches!(context, PreviewContext::Approval)
+                && let Some(interrupt_binding) = self.interrupt_binding
+            {
                 header.push(" (press ".dim());
                 header.extend(interrupt_binding.spans());
                 header.push(" to interrupt and send immediately)".dim());
@@ -167,7 +171,7 @@ impl PendingInputPreview {
         }
 
         if !self.queued_messages.is_empty()
-            && !has_questions
+            && matches!(context, PreviewContext::Composer)
             && let Some(edit_binding) = self.edit_binding
         {
             let mut hint = Line::from("    ");
@@ -220,30 +224,29 @@ impl Renderable for PendingInputPreview {
             return;
         }
 
-        self.as_renderable(area.width, QuestionPresence::Absent)
+        self.as_renderable(area.width, PreviewContext::Composer)
             .render(area, buf);
     }
 
     fn desired_height(&self, width: u16) -> u16 {
-        self.as_renderable(width, QuestionPresence::Absent)
+        self.as_renderable(width, PreviewContext::Composer)
             .desired_height(width)
     }
 }
 
-/// Pending questions keep the follow-up group visible and provide its navigation hint.
-pub(super) struct PendingInputPreviewContent<'a>(pub(super) &'a PendingInputPreview);
+/// Prompts retain queued input without advertising composer shortcuts they intercept.
+pub(super) struct PendingInputPreviewContent<'a>(
+    pub(super) &'a PendingInputPreview,
+    pub(super) PreviewContext,
+);
 
 impl Renderable for PendingInputPreviewContent<'_> {
     fn render(&self, area: Rect, buf: &mut Buffer) {
-        self.0
-            .as_renderable(area.width, QuestionPresence::Present)
-            .render(area, buf);
+        self.0.as_renderable(area.width, self.1).render(area, buf);
     }
 
     fn desired_height(&self, width: u16) -> u16 {
-        self.0
-            .as_renderable(width, QuestionPresence::Present)
-            .desired_height(width)
+        self.0.as_renderable(width, self.1).desired_height(width)
     }
 }
 

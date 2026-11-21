@@ -681,8 +681,8 @@ impl ChatWidget {
                 // Buffered notifications were received from this thread's live subscription.
                 self.on_command_execution_started(item, ThreadItemRenderSource::Live)
             }
-            ThreadItemPayload::FileChange { id: _, changes, .. } => {
-                self.on_patch_apply_begin(file_update_changes_to_display(changes));
+            ThreadItemPayload::FileChange { id, changes, .. } => {
+                self.on_patch_apply_begin(id, file_update_changes_to_display(changes));
             }
             item @ ThreadItemPayload::McpToolCall { .. } => self.on_mcp_tool_call_started(item),
             item @ ThreadItemPayload::DynamicToolCall { .. } => self.on_dynamic_tool_item(item),

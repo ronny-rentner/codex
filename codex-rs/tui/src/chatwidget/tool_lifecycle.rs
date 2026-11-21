@@ -8,8 +8,14 @@ use crate::thread_transcript::tools::McpHistory;
 use codex_utils_path_uri::LegacyAppPathString;
 
 impl ChatWidget {
-    pub(super) fn on_patch_apply_begin(&mut self, changes: HashMap<PathBuf, FileChange>) {
-        self.add_to_history(history_cell::new_patch_event(changes, &self.config.cwd));
+    pub(super) fn on_patch_apply_begin(
+        &mut self,
+        id: String,
+        changes: HashMap<PathBuf, FileChange>,
+    ) {
+        self.add_to_history(
+            history_cell::new_patch_event(changes, &self.config.cwd).with_activity_id(id),
+        );
     }
 
     pub(super) fn on_view_image_tool_call(&mut self, id: String, path: LegacyAppPathString) {
@@ -182,9 +188,18 @@ impl ChatWidget {
     }
 
     pub(crate) fn handle_file_change_completed_now(&mut self, item: ThreadItemPayload) {
-        let ThreadItemPayload::FileChange { status, .. } = item else {
+        let ThreadItemPayload::FileChange { id, status, .. } = item else {
             return;
         };
+        self.app_event_tx.send(AppEvent::UpdatePatchApproval {
+            thread_id: self.thread_id,
+            call_id: Some(id),
+            state: if status == codex_app_server_protocol::PatchApplyStatus::Declined {
+                history_cell::PatchApprovalState::Declined
+            } else {
+                history_cell::PatchApprovalState::Resolved
+            },
+        });
         // If the patch was successful, just let the "Edited" block stand.
         // Otherwise, add a failure block.
         if matches!(status, codex_app_server_protocol::PatchApplyStatus::Failed) {

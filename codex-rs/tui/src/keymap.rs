@@ -134,6 +134,8 @@ pub(crate) struct AppKeymap {
     pub(crate) focus_activity: Vec<KeyBinding>,
     /// Open retained warnings without replacing the composer.
     pub(crate) open_warnings: Vec<KeyBinding>,
+    /// Open the next pending approval without changing the composer draft.
+    pub(crate) open_approvals: Vec<KeyBinding>,
     /// Open external editor for the current draft.
     pub(crate) open_external_editor: Vec<KeyBinding>,
     /// Copy the last agent response to the clipboard.
@@ -772,6 +774,19 @@ impl RuntimeKeymap {
             })
             .collect();
 
+        let open_approvals_defaults: Vec<_> = defaults
+            .app
+            .open_approvals
+            .iter()
+            .copied()
+            .filter(|binding| {
+                !configured_context_binding_is_used(keymap, *binding)
+                    && !chords.bindings.iter().any(|chord| {
+                        chord.chord.prefix.normalized_parts() == binding.normalized_parts()
+                    })
+            })
+            .collect();
+
         let app = AppKeymap {
             change_host: resolve_bindings(
                 keymap.global.change_host.as_ref(),
@@ -889,6 +904,11 @@ impl RuntimeKeymap {
                 "tui.keymap.global.focus_activity",
             )?,
             open_warnings: open_warnings_defaults,
+            open_approvals: resolve_bindings(
+                keymap.global.open_approvals.as_ref(),
+                &open_approvals_defaults,
+                "tui.keymap.global.open_approvals",
+            )?,
             open_external_editor: resolve_bindings(
                 keymap.global.open_external_editor.as_ref(),
                 &defaults.app.open_external_editor,
@@ -1635,6 +1655,10 @@ impl RuntimeKeymap {
                 app.focus_activity.as_slice(),
             ),
             (
+                keymap.global.open_approvals.as_ref(),
+                app.open_approvals.as_slice(),
+            ),
+            (
                 keymap.global.open_external_editor.as_ref(),
                 app.open_external_editor.as_slice(),
             ),
@@ -1925,6 +1949,7 @@ impl RuntimeKeymap {
                 select_transcript: default_bindings![],
                 focus_activity: default_bindings![plain(KeyCode::F(4))],
                 open_warnings: default_bindings![plain(KeyCode::F(2))],
+                open_approvals: default_bindings![plain(KeyCode::F(5))],
                 open_external_editor: default_bindings![ctrl(KeyCode::Char('g'))],
                 copy: default_bindings![ctrl(KeyCode::Char('o'))],
                 clear_terminal: default_bindings![ctrl(KeyCode::Char('l'))],
@@ -2373,6 +2398,7 @@ impl RuntimeKeymap {
             ("select_transcript", self.app.select_transcript.as_slice()),
             ("focus_activity", self.app.focus_activity.as_slice()),
             ("open_warnings", self.app.open_warnings.as_slice()),
+            ("open_approvals", self.app.open_approvals.as_slice()),
             (
                 "open_external_editor",
                 self.app.open_external_editor.as_slice(),
@@ -2483,6 +2509,7 @@ impl RuntimeKeymap {
                 ("select_transcript", self.app.select_transcript.as_slice()),
                 ("focus_activity", self.app.focus_activity.as_slice()),
                 ("open_warnings", self.app.open_warnings.as_slice()),
+                ("open_approvals", self.app.open_approvals.as_slice()),
                 (
                     "open_external_editor",
                     self.app.open_external_editor.as_slice(),
@@ -2565,6 +2592,7 @@ impl RuntimeKeymap {
                 ("select_transcript", self.app.select_transcript.as_slice()),
                 ("focus_activity", self.app.focus_activity.as_slice()),
                 ("open_warnings", self.app.open_warnings.as_slice()),
+                ("open_approvals", self.app.open_approvals.as_slice()),
                 (
                     "open_external_editor",
                     self.app.open_external_editor.as_slice(),

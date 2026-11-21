@@ -94,6 +94,10 @@ impl App {
                     | AppEvent::ConfirmDaemonUpdate(_)
                     | AppEvent::RunDaemonUpdate(_)
                     | AppEvent::InsertHistoryCell(_)
+                    | AppEvent::ExecApprovalRequested { .. }
+                    | AppEvent::ExecApprovalResolved { .. }
+                    | AppEvent::ClearExecApprovals { .. }
+                    | AppEvent::UpdatePatchApproval { .. }
                     | AppEvent::CommitRealtimeTranscriptHistory
                     | AppEvent::ParkSideCompanion { .. }
                     | AppEvent::SideCreated { .. }
@@ -1187,6 +1191,24 @@ impl App {
             }
             AppEvent::InsertHistoryCell(cell) => {
                 self.insert_history_cell(tui, cell);
+            }
+            AppEvent::ExecApprovalRequested { thread_id, call_id, approval_id } => {
+                self.update_exec_approval_history(tui, thread_id, |cell| {
+                    cell.request_approval(&call_id, approval_id.clone())
+                });
+            }
+            AppEvent::ExecApprovalResolved { thread_id, approval_id } => {
+                self.update_exec_approval_history(tui, thread_id, |cell| {
+                    cell.resolve_approval(&approval_id)
+                });
+            }
+            AppEvent::ClearExecApprovals { thread_id, call_id } => {
+                self.update_exec_approval_history(tui, thread_id, |cell| {
+                    cell.clear_approvals(call_id.as_deref())
+                });
+            }
+            AppEvent::UpdatePatchApproval { thread_id, call_id, state } => {
+                self.update_patch_approval_history(tui, thread_id, call_id.as_deref(), state);
             }
             AppEvent::TurnTipReady { thread_id, turn_id } => {
                 self.turn_tips.ready(thread_id, &turn_id, self.transcript_cells.last());

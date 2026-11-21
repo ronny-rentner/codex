@@ -22,6 +22,50 @@ pub(super) struct ThreadUsageStatusHistory {
 }
 
 impl App {
+    pub(super) fn update_exec_approval_history(
+        &mut self,
+        tui: &mut tui::Tui,
+        thread_id: Option<ThreadId>,
+        update: impl Fn(&crate::exec_cell::ExecCell) -> bool,
+    ) {
+        if thread_id != self.chat_widget.thread_id() {
+            return;
+        }
+        let mut changed = false;
+        for cell in &self.transcript_cells {
+            if let Some(exec) = cell.as_any().downcast_ref::<crate::exec_cell::ExecCell>() {
+                changed |= update(exec);
+            }
+        }
+        if changed {
+            self.schedule_immediate_resize_reflow(tui);
+        }
+    }
+
+    pub(super) fn update_patch_approval_history(
+        &mut self,
+        tui: &mut tui::Tui,
+        thread_id: Option<ThreadId>,
+        call_id: Option<&str>,
+        state: history_cell::PatchApprovalState,
+    ) {
+        if thread_id != self.chat_widget.thread_id() {
+            return;
+        }
+        let mut changed = false;
+        for cell in &self.transcript_cells {
+            if let Some(patch) = cell
+                .as_any()
+                .downcast_ref::<history_cell::PatchHistoryCell>()
+            {
+                changed |= patch.update_approval(call_id, state);
+            }
+        }
+        if changed {
+            self.schedule_immediate_resize_reflow(tui);
+        }
+    }
+
     pub(super) fn link_viewed_image(&self, cell: &mut dyn HistoryCell) {
         if let Some(image) = cell
             .as_any_mut()

@@ -259,6 +259,32 @@
       "description": "Tool settings for a single app.",
       "type": "object"
     },
+    "ApprovalPromptMode": {
+      "description": "When approval dialogs take focus from the composer.",
+      "oneOf": [
+        {
+          "description": "Open automatically after typing has been idle.",
+          "enum": [
+            "auto"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "Open automatically only when the composer is empty and typing has been idle.",
+          "enum": [
+            "when_input_empty"
+          ],
+          "type": "string"
+        },
+        {
+          "description": "Require opening each approval explicitly.",
+          "enum": [
+            "manual"
+          ],
+          "type": "string"
+        }
+      ]
+    },
     "ApprovalsReviewer": {
       "description": "Configures who approval requests are routed to for review. Examples include sandbox escapes, blocked network access, MCP approval prompts, and ARC escalations. Defaults to `user`. `auto_review` uses a carefully prompted subagent to gather relevant context and apply a risk-based decision framework before approving or denying the request. The legacy value `guardian_subagent` is accepted for compatibility.",
       "enum": [
@@ -5486,6 +5512,15 @@
           "description": "Enable animations (welcome screen, shimmer effects, spinners). Defaults to `true`.",
           "type": "boolean"
         },
+        "approval_prompt_mode": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/ApprovalPromptMode"
+            }
+          ],
+          "default": "auto",
+          "description": "When approval dialogs open. Defaults to `auto`; pending approvals have a separate footer hint and shortcut."
+        },
         "auto_recap": {
           "default": true,
           "description": "Generate automatic conversation recaps when the terminal is unfocused. Defaults to `true`. Disabling this leaves `/recap` available on demand.",
@@ -5641,6 +5676,7 @@
               "move_divider_left": null,
               "move_divider_right": null,
               "open_agents": null,
+              "open_approvals": null,
               "open_external_editor": null,
               "open_transcript": null,
               "queue": null,
@@ -6641,6 +6677,14 @@
           ],
           "description": "Open the shared agent-session overview."
         },
+        "open_approvals": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/KeybindingsSpec"
+            }
+          ],
+          "description": "Open the next pending approval."
+        },
         "open_external_editor": {
           "allOf": [
             {
@@ -6889,6 +6933,7 @@
             "move_divider_left": null,
             "move_divider_right": null,
             "open_agents": null,
+            "open_approvals": null,
             "open_external_editor": null,
             "open_transcript": null,
             "queue": null,

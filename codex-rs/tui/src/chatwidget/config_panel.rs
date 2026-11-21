@@ -74,6 +74,12 @@ impl ChatWidget {
                     crate::config_panel::right_click_paste(&self.local_settings.tui, &keymap);
                 self.bottom_pane.show_selection_view(params);
             }
+            ConfigEditor::ApprovalPromptMode => {
+                let keymap = self.bottom_pane.list_keymap();
+                let params =
+                    crate::config_panel::approval_prompt_mode(&self.local_settings.tui, &keymap);
+                self.bottom_pane.show_selection_view(params);
+            }
             ConfigEditor::NotificationCondition => {
                 let keymap = self.bottom_pane.list_keymap();
                 let params =
@@ -102,6 +108,10 @@ impl ChatWidget {
     ) {
         preference.adopt(&mut self.local_settings.tui, tui);
         let tui = &self.local_settings.tui;
+        if let ConfigPreference::ApprovalPromptMode(_) = preference {
+            self.bottom_pane
+                .set_approval_prompt_mode(tui.approval_prompt_mode);
+        }
         let ConfigPreference::Toggle { setting, .. } = preference else {
             return;
         };

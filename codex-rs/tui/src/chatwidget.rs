@@ -1052,6 +1052,20 @@ impl ChatWidget {
     }
 
     pub(crate) fn dismiss_app_server_request(&mut self, request: &ResolvedAppServerRequest) {
+        if let ResolvedAppServerRequest::ExecApproval { thread_id, id } = request
+            && self
+                .thread_id
+                .is_some_and(|current| current.to_string() == *thread_id)
+        {
+            self.resolve_exec_approval(id);
+        }
+        if let ResolvedAppServerRequest::FileChangeApproval { thread_id, id } = request
+            && self
+                .thread_id
+                .is_some_and(|current| current.to_string() == *thread_id)
+        {
+            self.resolve_patch_approval(id, /*declined*/ false);
+        }
         // A remotely resolved request must not remain user-actionable. It may be
         // materialized in the bottom pane or still deferred behind active streaming.
         let request_thread_id = match request {
@@ -1498,6 +1512,10 @@ impl ChatWidget {
 
     /// Mark the active cell as failed (✗) and flush it into history.
     fn finalize_active_cell_as_failed(&mut self) {
+        self.app_event_tx.send(AppEvent::ClearExecApprovals {
+            thread_id: self.thread_id,
+            call_id: None,
+        });
         if let Some(mut cell) = self.transcript.take_active_cell() {
             // Insert finalized cell into history and keep grouping consistent.
             if let Some(exec) = cell.as_any_mut().downcast_mut::<ExecCell>() {

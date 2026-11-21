@@ -276,6 +276,9 @@ mod right_click_paste;
 mod status_line_settings;
 mod statusline_picker;
 pub(crate) use right_click_paste::PasteEnvironment;
+#[cfg(test)]
+#[path = "app/approval_prompt_tests.rs"]
+mod approval_prompt_tests;
 mod pane_motion;
 mod safety_buffering;
 mod safety_recourse;
@@ -1098,9 +1101,10 @@ impl App {
         }
 
         if self.overlay.is_none()
-            && self
-                .chat_widget
-                .handle_warning_event(&event, &self.transcript_cells)
+            && (self.chat_widget.handle_approval_notice_event(&event)
+                || self
+                    .chat_widget
+                    .handle_warning_event(&event, &self.transcript_cells))
         {
             self.cancel_primed_browsing_for_event(&event);
             return Ok(AppRunControl::Continue);

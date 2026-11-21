@@ -326,6 +326,9 @@ impl ChatWidget {
             test_codex_home: None,
         };
 
+        widget
+            .bottom_pane
+            .set_approval_prompt_mode(widget.local_settings.tui.approval_prompt_mode);
         widget.bottom_pane.set_mention_usage_home(
             widget.local_settings.codex_home.as_path(),
             widget.local_settings.history.persistence,
