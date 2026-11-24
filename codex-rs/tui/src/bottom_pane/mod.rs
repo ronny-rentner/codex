@@ -2187,18 +2187,9 @@ impl BottomPane {
 
     /// Called when the agent requests user approval.
     pub fn push_approval_request(&mut self, request: ApprovalRequest, features: &Features) {
-        if self.minimized_approval_view.is_some()
-            || self.approval_prompt_mode != codex_config::types::ApprovalPromptMode::Auto
-        {
-            self.delayed_approval_requests
-                .push_back(DelayedApprovalRequest {
-                    request,
-                    features: features.clone(),
-                });
-            self.request_redraw();
-            return;
-        }
-        let request = if let Some(view) = self.view_stack.last_mut() {
+        let auto = self.minimized_approval_view.is_none()
+            && self.approval_prompt_mode == codex_config::types::ApprovalPromptMode::Auto;
+        let request = if let Some(view) = self.view_stack.last_mut().filter(|_| auto) {
             match view.try_consume_approval_request(request) {
                 Some(request) => request,
                 None => {
@@ -2211,7 +2202,8 @@ impl BottomPane {
         };
 
         let now = Instant::now();
-        if !self.delayed_approval_requests.is_empty()
+        if !auto
+            || !self.delayed_approval_requests.is_empty()
             || self.approval_prompt_delay_remaining(now).is_some()
         {
             self.delayed_approval_requests
@@ -2219,7 +2211,11 @@ impl BottomPane {
                     request,
                     features: features.clone(),
                 });
-            self.maybe_show_delayed_approval_requests_at(now);
+            if auto {
+                self.maybe_show_delayed_approval_requests_at(now);
+            } else {
+                self.request_redraw();
+            }
         } else {
             // No recent composer activity, so show the approval modal immediately.
             let modal = ApprovalOverlay::new(
@@ -2587,6 +2583,11 @@ impl BottomPane {
         self.renderable_for_views(options, views)
     }
 
+    fn status_renderable(&self) -> Option<RenderableItem<'_>> {
+        self.status_widget()
+            .map(|status| RenderableItem::Owned(Box::new(status.with_timer(&self.status_timer))))
+    }
+
     fn renderable_for_views<'a>(
         &'a self,
         mut options: ComposerRenderOptions<'a>,
@@ -2612,11 +2613,8 @@ impl BottomPane {
                 RenderableItem::Owned(Box::new(view_stack::ViewStack(views)))
             } else if view.approval_count() > 0 {
                 let mut flex = FlexRenderable::new();
-                if let Some(status) = self.status_widget() {
-                    flex.push(
-                        /*flex*/ 0,
-                        RenderableItem::Owned(Box::new(status.with_timer(&self.status_timer))),
-                    );
+                if let Some(status) = self.status_renderable() {
+                    flex.push(/*flex*/ 0, status);
                     flex.push(/*flex*/ 0, RenderableItem::Owned("".into()));
                 }
                 flex.push(
@@ -2642,11 +2640,8 @@ impl BottomPane {
             {
                 flex.push(/*flex*/ 0, RenderableItem::Borrowed(banner));
             }
-            if let Some(status) = self.status_widget() {
-                flex.push(
-                    /*flex*/ 0,
-                    RenderableItem::Owned(Box::new(status.with_timer(&self.status_timer))),
-                );
+            if let Some(status) = self.status_renderable() {
+                flex.push(/*flex*/ 0, status);
             }
             if self.status.is_none()
                 && let Some(message) = &self.hook_status_message

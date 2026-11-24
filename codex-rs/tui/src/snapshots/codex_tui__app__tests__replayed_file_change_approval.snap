@@ -2,6 +2,9 @@
 source: tui/src/app/tests.rs
 expression: rendered
 ---
+• Working (0s • esc to interrupt)
+
+
   Would you like to make the following edits?
 
   Description: Apply proposed file edits

@@ -20,7 +20,7 @@ use super::super::footer::reset_mode_after_activity;
 use super::super::shortcut_overlay;
 use super::super::shortcut_overlay::ShortcutView;
 use super::ActivePopup;
-use super::warning_notice;
+use super::passive_hints::before_notice;
 use crate::bottom_pane::StatusLine;
 use crate::bottom_pane::footer::FooterKeyHints;
 use crate::bottom_pane::footer::FooterProps;
@@ -349,8 +349,8 @@ impl super::ChatComposer {
         warning_area: Option<Rect>,
         approval_area: Option<Rect>,
     ) {
-        let hint_area = warning_notice::before_warning(hint_area, warning_area);
-        let hint_area = super::approval_notice::before_approval(hint_area, approval_area);
+        let hint_area = before_notice(hint_area, warning_area);
+        let hint_area = before_notice(hint_area, approval_area);
         if hint_area.is_empty() {
             return;
         }

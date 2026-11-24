@@ -112,12 +112,13 @@ fn shortcut_overlay_leaves_remapped_tab_and_function_keys_available() {
     let mut view = ShortcutView::List;
 
     let keys = props.key_hints.shortcut_guide;
-    assert_eq!(keys.view, Some(KeyCode::F(5)));
+    assert_eq!(keys.view, Some(KeyCode::F(6)));
     assert!(!view.handle_key(KeyCode::Tab.into(), &props));
     assert!(!view.handle_key(KeyCode::F(1).into(), &props));
-    assert!(view.handle_key(KeyCode::F(5).into(), &props));
+    assert!(!view.handle_key(KeyCode::F(5).into(), &props));
+    assert!(view.handle_key(KeyCode::F(6).into(), &props));
     assert_eq!(view, ShortcutView::Keyboard);
-    assert!(view.handle_key(KeyCode::F(5).into(), &props));
+    assert!(view.handle_key(KeyCode::F(6).into(), &props));
     assert_eq!(view, ShortcutView::List);
 }
 

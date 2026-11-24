@@ -2,29 +2,6 @@ use super::*;
 use pretty_assertions::assert_eq;
 
 #[test]
-fn approval_prompt_mode_defaults_and_round_trips() {
-    assert_eq!(
-        toml::from_str::<Tui>("").unwrap().approval_prompt_mode,
-        ApprovalPromptMode::Auto
-    );
-    for (value, expected) in [
-        ("auto", ApprovalPromptMode::Auto),
-        ("when_input_empty", ApprovalPromptMode::WhenInputEmpty),
-        ("manual", ApprovalPromptMode::Manual),
-    ] {
-        let config: Tui = toml::from_str(&format!("approval_prompt_mode = {value:?}")).unwrap();
-        assert_eq!(config.approval_prompt_mode, expected);
-        assert_eq!(
-            toml::from_str::<Tui>(&toml::to_string(&config).unwrap())
-                .unwrap()
-                .approval_prompt_mode,
-            expected
-        );
-    }
-    assert!(toml::from_str::<Tui>("approval_prompt_mode = \"unknown\"").is_err());
-}
-
-#[test]
 fn plugin_activation_inherits_defaults_without_explicit_enablement() {
     for default_enabled in [None, Some(false), Some(true)] {
         let default_config = default_enabled.map_or_else(String::new, |enabled| {

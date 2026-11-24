@@ -689,8 +689,6 @@ impl App {
             && self.keymap.app.open_approvals.is_pressed(key_event)
         {
             self.chat_widget.toggle_pending_approval();
-            // Restore transcript rows displaced by the approval dialog.
-            self.schedule_immediate_resize_reflow(tui);
             return;
         }
         if app_keymap_shortcuts_available
@@ -938,6 +936,126 @@ mod ownership_tests;
 #[cfg(test)]
 mod tests {
     use super::super::test_support::make_test_app;
+    use super::*;
+    use codex_config::types::ApprovalPromptMode;
+    use pretty_assertions::assert_eq;
+
+    #[tokio::test]
+    async fn approval_modes_preserve_drafts_warnings_and_transcript_layout() -> Result<()> {
+        for (mode, value) in [
+            (ApprovalPromptMode::Manual, "manual"),
+            (ApprovalPromptMode::WhenInputEmpty, "when_input_empty"),
+        ] {
+            let mut app = make_test_app().await;
+            let size = Size::new(/*width*/ 100, /*height*/ 40);
+            let mut tui = crate::tui::test_support::make_test_tui_with_size(size)?;
+            tui.set_owned_screen(/*owned*/ false)?;
+            for index in 0..40 {
+                app.insert_history_cell(
+                    &mut tui,
+                    Box::new(history_cell::PlainHistoryCell::new(vec![Line::from(
+                        format!("Previous message {index}"),
+                    )])),
+                );
+            }
+            app.save_config_preference(
+                &mut tui,
+                crate::config_panel::ConfigPreference::ApprovalPromptMode(mode),
+            )
+            .await;
+            let saved: toml::Value = toml::from_str(&std::fs::read_to_string(
+                &app.local_settings.user_config_path,
+            )?)?;
+            assert_eq!(saved["tui"]["approval_prompt_mode"].as_str(), Some(value));
+            assert_eq!(app.local_settings.tui.approval_prompt_mode, mode);
+            assert_eq!(app.chat_widget.config_panel_tui.approval_prompt_mode, mode);
+            app.chat_widget
+                .apply_external_edit("unfinished draft".into());
+            let mut pending_draft = Some(app.chat_widget.composer_draft_snapshot());
+            app.chat_widget.apply_external_edit(String::new());
+            app.chat_widget
+                .push_approval_request(crate::bottom_pane::ApprovalRequest::Exec(
+                    crate::bottom_pane::ExecApprovalRequest {
+                        kind: Default::default(),
+                        thread_id: ThreadId::new(),
+                        thread_label: None,
+                        id: "approval".into(),
+                        environment_id: None,
+                        command: vec!["echo".into(), "ok".into()],
+                        reason: None,
+                        available_decisions: vec![
+                            codex_app_server_protocol::CommandExecutionApprovalDecision::Accept,
+                        ],
+                        network_approval_context: None,
+                        additional_permissions: None,
+                    },
+                ));
+            assert!(!app.chat_widget.has_active_modal());
+            app.chat_widget
+                .restore_startup_draft_when_ready(&mut pending_draft);
+            assert!(pending_draft.is_none());
+            assert_eq!(
+                app.chat_widget.composer_text_with_pending(),
+                "unfinished draft"
+            );
+            app.transcript_cells
+                .push(Arc::new(history_cell::new_warning_event(
+                    "Retained warning".into(),
+                )));
+
+            let mut app_server = crate::start_embedded_app_server_for_picker(&app.config).await?;
+            app.handle_tui_event(
+                &mut tui,
+                &mut app_server,
+                TuiEvent::Key(KeyCode::F(2).into()),
+            )
+            .await?;
+            assert!(app.chat_widget.keymap_contexts().is_warnings());
+            assert!(!app.chat_widget.has_active_modal());
+            app.handle_tui_event(
+                &mut tui,
+                &mut app_server,
+                TuiEvent::Key(KeyCode::Esc.into()),
+            )
+            .await?;
+            app.render_chat_widget_frame(&mut tui, size)?;
+            let composer_area = tui.terminal.viewport_area;
+            assert_eq!(composer_area.bottom(), size.height);
+            for expected_modal in [true, false, true, false, true] {
+                app.handle_tui_event(
+                    &mut tui,
+                    &mut app_server,
+                    TuiEvent::Key(KeyCode::F(5).into()),
+                )
+                .await?;
+                assert_eq!(app.chat_widget.has_active_modal(), expected_modal);
+                assert!(!app.chat_widget.keymap_contexts().is_warnings());
+                assert!(!app.transcript_reflow.has_pending_reflow());
+                app.handle_draw_pre_render(&mut tui, size)?;
+                app.render_chat_widget_frame(&mut tui, size)?;
+                if expected_modal {
+                    assert!(tui.terminal.viewport_area.height > composer_area.height);
+                    assert!(tui.terminal.viewport_area.height < size.height);
+                } else {
+                    assert_eq!(tui.terminal.viewport_area.height, composer_area.height);
+                    let screen =
+                        crate::custom_terminal::test_support::last_rendered_buffer(&tui.terminal)
+                            .content
+                            .iter()
+                            .map(ratatui::buffer::Cell::symbol)
+                            .collect::<String>();
+                    assert!(screen.contains("unfinished draft"), "{screen}");
+                    assert!(!screen.contains("Would you like"), "{screen}");
+                }
+            }
+            assert_eq!(
+                app.chat_widget.composer_text_with_pending(),
+                "unfinished draft"
+            );
+            app_server.shutdown().await?;
+        }
+        Ok(())
+    }
 
     #[tokio::test]
     async fn app_keymap_shortcuts_are_disabled_while_keymap_view_is_active() {

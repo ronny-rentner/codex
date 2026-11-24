@@ -49,12 +49,24 @@ impl PatchHistoryCell {
         true
     }
 
-    fn approval_header(&self) -> Option<Line<'static>> {
-        match *self.approval.read().expect("patch approval lock poisoned") {
-            PatchApprovalState::Pending => Some("⚠ Awaiting approval".red().bold().into()),
-            PatchApprovalState::Declined => Some("✘ Edit declined".red().bold().into()),
-            PatchApprovalState::Resolved => None,
-        }
+    fn diff_summary(&self, width: u16, preview_lines: Option<usize>) -> Vec<HyperlinkLine> {
+        let (header, footer) = match *self.approval.read().expect("patch approval lock poisoned") {
+            PatchApprovalState::Pending => {
+                let notice: Line<'static> = "⚠ Awaiting approval".red().bold().into();
+                (Some(notice.clone()), Some(notice))
+            }
+            PatchApprovalState::Declined => (Some("✘ Edit declined".red().bold().into()), None),
+            PatchApprovalState::Resolved => (None, None),
+        };
+        let mut lines = crate::diff_render::create_diff_summary_with_header(
+            &self.changes,
+            &self.cwd,
+            usize::from(width),
+            preview_lines,
+            header,
+        );
+        lines.extend(footer.map(HyperlinkLine::from));
+        lines
     }
 }
 
@@ -87,13 +99,7 @@ impl HistoryCell for PatchHistoryCell {
     }
 
     fn compact_hyperlink_lines(&self, width: u16) -> Vec<HyperlinkLine> {
-        crate::diff_render::create_diff_summary_with_header(
-            &self.changes,
-            &self.cwd,
-            usize::from(width),
-            Some(super::activity_preview::DETAIL_PREVIEW_LINES),
-            self.approval_header(),
-        )
+        self.diff_summary(width, Some(super::activity_preview::DETAIL_PREVIEW_LINES))
     }
 
     fn display_lines(&self, width: u16) -> Vec<Line<'static>> {
@@ -101,13 +107,7 @@ impl HistoryCell for PatchHistoryCell {
     }
 
     fn display_hyperlink_lines(&self, width: u16) -> Vec<HyperlinkLine> {
-        crate::diff_render::create_diff_summary_with_header(
-            &self.changes,
-            &self.cwd,
-            usize::from(width),
-            /*preview_lines*/ None,
-            self.approval_header(),
-        )
+        self.diff_summary(width, /*preview_lines*/ None)
     }
 
     fn transcript_hyperlink_lines(&self, width: u16) -> Vec<HyperlinkLine> {

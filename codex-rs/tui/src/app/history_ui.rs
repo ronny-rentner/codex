@@ -27,19 +27,12 @@ impl App {
         tui: &mut tui::Tui,
         thread_id: Option<ThreadId>,
         update: impl Fn(&crate::exec_cell::ExecCell) -> bool,
-    ) {
-        if thread_id != self.chat_widget.thread_id() {
-            return;
-        }
-        let mut changed = false;
-        for cell in &self.transcript_cells {
-            if let Some(exec) = cell.as_any().downcast_ref::<crate::exec_cell::ExecCell>() {
-                changed |= update(exec);
-            }
-        }
-        if changed {
-            self.schedule_immediate_resize_reflow(tui);
-        }
+    ) -> Result<()> {
+        self.update_approval_history(tui, thread_id, |cell| {
+            cell.as_any()
+                .downcast_ref::<crate::exec_cell::ExecCell>()
+                .is_some_and(&update)
+        })
     }
 
     pub(super) fn update_patch_approval_history(
@@ -48,22 +41,70 @@ impl App {
         thread_id: Option<ThreadId>,
         call_id: Option<&str>,
         state: history_cell::PatchApprovalState,
-    ) {
+    ) -> Result<()> {
+        self.update_approval_history(tui, thread_id, |cell| {
+            cell.as_any()
+                .downcast_ref::<history_cell::PatchHistoryCell>()
+                .is_some_and(|patch| patch.update_approval(call_id, state))
+        })
+    }
+
+    fn update_approval_history(
+        &mut self,
+        tui: &mut tui::Tui,
+        thread_id: Option<ThreadId>,
+        update: impl Fn(&dyn HistoryCell) -> bool,
+    ) -> Result<()> {
         if thread_id != self.chat_widget.thread_id() {
-            return;
+            return Ok(());
         }
+        let width = self
+            .chat_widget
+            .history_wrap_width(tui.terminal.last_known_screen_size.width);
+        let previous_lines = (!tui.is_owned_screen()
+            && self.overlay.is_none()
+            && self.initial_history_replay_buffer.is_none()
+            && !self.transcript_reflow.has_pending_reflow())
+        .then(|| self.render_transcript_lines_for_reflow(width).lines);
         let mut changed = false;
         for cell in &self.transcript_cells {
-            if let Some(patch) = cell
-                .as_any()
-                .downcast_ref::<history_cell::PatchHistoryCell>()
+            changed |= update(cell.as_ref());
+        }
+        if !changed {
+            return Ok(());
+        }
+        if tui.is_owned_screen() {
+            tui.frame_requester().schedule_frame();
+            return Ok(());
+        }
+        if let Some(previous_lines) = previous_lines {
+            let updated_lines = self.render_transcript_lines_for_reflow(width).lines;
+            let prefix_len = previous_lines
+                .iter()
+                .zip(&updated_lines)
+                .take_while(|(previous, updated)| previous == updated)
+                .count();
+            if (prefix_len == previous_lines.len() && prefix_len == updated_lines.len())
+                || tui.replace_visible_history_tail(
+                    &previous_lines[prefix_len..],
+                    &updated_lines[prefix_len..],
+                    self.history_line_wrap_policy(),
+                )?
             {
-                changed |= patch.update_approval(call_id, state);
+                if let Some(tail) = &mut self.last_rendered_history_tail
+                    && let Some(cell) = tail.cell.upgrade()
+                {
+                    tail.lines = cell.display_hyperlink_lines_for_mode(
+                        width,
+                        self.chat_widget.history_render_mode(),
+                    );
+                }
+                tui.frame_requester().schedule_frame();
+                return Ok(());
             }
         }
-        if changed {
-            self.schedule_immediate_resize_reflow(tui);
-        }
+        self.schedule_immediate_resize_reflow(tui);
+        Ok(())
     }
 
     pub(super) fn link_viewed_image(&self, cell: &mut dyn HistoryCell) {

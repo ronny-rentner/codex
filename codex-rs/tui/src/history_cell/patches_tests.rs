@@ -7,7 +7,7 @@ fn patch_approval_is_visible_in_every_transcript_view_and_clears_on_resolution()
         HashMap::from([(
             PathBuf::from("sample.txt"),
             FileChange::Add {
-                content: "new content\n".into(),
+                content: "new content\n".repeat(80),
             },
         )]),
         Path::new("."),
@@ -26,6 +26,10 @@ fn patch_approval_is_visible_in_every_transcript_view_and_clears_on_resolution()
             visible_lines(patch.transcript_hyperlink_lines(80)),
             patch.raw_lines(),
         ] {
+            if state == PatchApprovalState::Pending {
+                assert!(lines[0].to_string().contains("Awaiting approval"));
+                assert_eq!(lines.last().unwrap().to_string(), "⚠ Awaiting approval");
+            }
             let text = Text::from(lines).to_string();
             assert!(text.contains(expected), "{text}");
             assert!(text.contains("sample.txt"), "{text}");

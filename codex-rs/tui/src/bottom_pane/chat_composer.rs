@@ -435,7 +435,6 @@ mod paste_input;
 mod popup_state;
 mod reconnect;
 pub(crate) use reconnect::RestrictedInputMode;
-mod approval_notice;
 mod edit_history;
 mod slash_argument;
 mod slash_input;
@@ -4808,7 +4807,7 @@ impl ChatComposer {
         let mut painted_warning = warning_area;
         let approval_notice = if !options.unfocused && passive.is_none() {
             self.approval_notice_layout(
-                warning_notice::before_warning(transcript_hint_area, warning_area),
+                passive_hints::before_notice(transcript_hint_area, warning_area),
                 options,
             )
         } else {
@@ -4838,8 +4837,8 @@ impl ChatComposer {
                     .render(transcript_hint_area, buf);
             }
             (None, None) => {
-                let hint_rect = warning_notice::before_warning(footer_rect, warning_area);
-                let hint_rect = approval_notice::before_approval(hint_rect, approval_area);
+                let hint_rect = passive_hints::before_notice(footer_rect, warning_area);
+                let hint_rect = passive_hints::before_notice(hint_rect, approval_area);
                 if let Some(input) = self.draft.textarea.vim_query() {
                     input.render(inset_footer_hint_area(hint_rect), buf);
                 } else if let Some(line) = self.history_search_footer_line() {

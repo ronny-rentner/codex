@@ -15,17 +15,10 @@ impl ChatWidget {
                 .bottom_pane
                 .approval_notice_contains(ratatui::layout::Position::new(mouse.column, mouse.row))
         {
-            self.open_pending_approval();
+            self.toggle_pending_approval();
             return true;
         }
         false
-    }
-
-    pub(crate) fn open_pending_approval(&mut self) {
-        if self.bottom_pane.open_pending_approval() {
-            *self.rendered_selection.borrow_mut() = Default::default();
-            self.empty_state_animation.borrow_mut().pause_clock();
-        }
     }
 
     pub(crate) fn toggle_pending_approval(&mut self) {
