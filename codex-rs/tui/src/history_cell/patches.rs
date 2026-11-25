@@ -14,7 +14,7 @@ mod tests;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum PatchApprovalState {
-    Pending,
+    Pending(Option<crate::key_hint::ShortcutHint>),
     #[default]
     Resolved,
     Declined,
@@ -25,7 +25,7 @@ pub(crate) struct PatchHistoryCell {
     activity_id: String,
     changes: HashMap<PathBuf, FileChange>,
     cwd: PathBuf,
-    approval: RwLock<PatchApprovalState>,
+    approval: RwLock<(PatchApprovalState, u16)>,
 }
 
 impl PatchHistoryCell {
@@ -34,25 +34,43 @@ impl PatchHistoryCell {
         self
     }
 
-    pub(crate) fn update_approval(&self, call_id: Option<&str>, state: PatchApprovalState) -> bool {
+    pub(crate) fn update_approval(
+        &self,
+        call_id: Option<&str>,
+        state: PatchApprovalState,
+        visible_rows: u16,
+    ) -> bool {
         if call_id.is_some_and(|id| self.activity_id != format!("patch:{id}")) {
             return false;
         }
         let mut approval = self.approval.write().expect("patch approval lock poisoned");
-        if (call_id.is_none() && *approval != PatchApprovalState::Pending)
-            || (state == PatchApprovalState::Resolved && *approval == PatchApprovalState::Declined)
-            || *approval == state
+        let (previous_state, _) = *approval;
+        if (call_id.is_none() && !matches!(previous_state, PatchApprovalState::Pending(_)))
+            || (state == PatchApprovalState::Resolved
+                && previous_state == PatchApprovalState::Declined)
+            || previous_state == state
         {
             return false;
         }
-        *approval = state;
+        *approval = (state, visible_rows);
         true
     }
 
+    pub(crate) fn set_approval_visible_rows(&self, visible_rows: u16) {
+        let mut approval = self.approval.write().expect("patch approval lock poisoned");
+        let (_, rows) = &mut *approval;
+        *rows = visible_rows;
+    }
+
     fn diff_summary(&self, width: u16, preview_lines: Option<usize>) -> Vec<HyperlinkLine> {
-        let (header, footer) = match *self.approval.read().expect("patch approval lock poisoned") {
-            PatchApprovalState::Pending => {
-                let notice: Line<'static> = "⚠ Awaiting approval".red().bold().into();
+        let (state, visible_rows) = *self.approval.read().expect("patch approval lock poisoned");
+        let (header, footer) = match state {
+            PatchApprovalState::Pending(key) => {
+                let notice: Line<'static> =
+                    format!("⚠ {}", crate::ui_consts::pending_approval_title(key))
+                        .red()
+                        .bold()
+                        .into();
                 (Some(notice.clone()), Some(notice))
             }
             PatchApprovalState::Declined => (Some("✘ Edit declined".red().bold().into()), None),
@@ -65,7 +83,12 @@ impl PatchHistoryCell {
             preview_lines,
             header,
         );
-        lines.extend(footer.map(HyperlinkLine::from));
+        if footer.is_some()
+            && HyperlinkParagraph::new(&lines, Style::default()).line_count(width)
+                > usize::from(visible_rows)
+        {
+            lines.extend(footer.map(HyperlinkLine::from));
+        }
         lines
     }
 }
@@ -76,8 +99,9 @@ impl HistoryCell for PatchHistoryCell {
     }
 
     fn tool_call_labels(&self) -> Vec<String> {
-        let verb = match *self.approval.read().expect("patch approval lock poisoned") {
-            PatchApprovalState::Pending => "Awaiting approval to edit",
+        let (state, _) = *self.approval.read().expect("patch approval lock poisoned");
+        let verb = match state {
+            PatchApprovalState::Pending(_) => "Awaiting approval to edit",
             PatchApprovalState::Declined => "Declined edits to",
             PatchApprovalState::Resolved => "Edited",
         };

@@ -16,6 +16,7 @@ use std::time::Instant;
 
 use super::live_output::LiveCommandOutput;
 use crate::history_cell::ActivityGroup;
+use crate::key_hint::ShortcutHint;
 use codex_app_server_protocol::CommandExecutionSource as ExecCommandSource;
 use codex_protocol::parse_command::ParsedCommand;
 use itertools::Either;
@@ -100,7 +101,7 @@ pub(crate) struct ExecCall {
 #[derive(Debug)]
 pub(crate) struct ExecCell {
     pub(crate) group: ActivityGroup<ExecCall>,
-    pending_approvals: RwLock<HashMap<String, String>>,
+    pending_approvals: RwLock<HashMap<String, (String, Option<ShortcutHint>)>>,
     animations_enabled: bool,
 }
 
@@ -113,7 +114,12 @@ impl ExecCell {
         }
     }
 
-    pub(crate) fn request_approval(&self, call_id: &str, approval_id: String) -> bool {
+    pub(crate) fn request_approval(
+        &self,
+        call_id: &str,
+        approval_id: String,
+        review_key: Option<ShortcutHint>,
+    ) -> bool {
         if !self
             .group
             .calls
@@ -125,7 +131,7 @@ impl ExecCell {
         self.pending_approvals
             .write()
             .expect("pending approvals lock poisoned")
-            .insert(approval_id, call_id.to_owned());
+            .insert(approval_id, (call_id.to_owned(), review_key));
         true
     }
 
@@ -143,7 +149,7 @@ impl ExecCell {
             .write()
             .expect("pending approvals lock poisoned");
         let previous = pending.len();
-        pending.retain(|_, id| call_id.is_some_and(|call_id| id != call_id));
+        pending.retain(|_, (id, _)| call_id.is_some_and(|call_id| id != call_id));
         previous != pending.len()
     }
 
@@ -152,7 +158,17 @@ impl ExecCell {
             .read()
             .expect("pending approvals lock poisoned")
             .values()
-            .any(|id| id == call_id)
+            .any(|(id, _)| id == call_id)
+    }
+
+    pub(super) fn pending_approval_title(&self) -> String {
+        let key = self
+            .pending_approvals
+            .read()
+            .expect("pending approvals lock poisoned")
+            .values()
+            .find_map(|(_, key)| *key);
+        crate::ui_consts::pending_approval_title(key)
     }
 
     pub(crate) fn has_pending_approval(&self) -> bool {
@@ -234,7 +250,7 @@ impl ExecCell {
         self.pending_approvals
             .get_mut()
             .expect("pending approvals lock poisoned")
-            .retain(|_, id| id != call_id);
+            .retain(|_, (id, _)| id != call_id);
         true
     }
 

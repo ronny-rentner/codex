@@ -94,7 +94,7 @@ impl ExecCell {
             "•".green().bold()
         };
         let title = if awaiting_approval {
-            "Awaiting approval".to_owned()
+            self.pending_approval_title()
         } else if let Some(output) = nonzero_exit {
             format!("Exited (status {})", output.exit_code)
         } else if self.is_active() {

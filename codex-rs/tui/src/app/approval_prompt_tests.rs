@@ -10,9 +10,9 @@ async fn patch_approval_updates_retained_history_after_other_activity() -> Resul
     use codex_app_server_protocol::PatchChangeKind;
     use codex_app_server_protocol::ThreadItemPayload;
 
-    for declined in [false, true] {
+    for (declined, height) in [(false, 60), (true, 60), (false, 10), (true, 10)] {
         let (mut app, mut events, _ops) = super::tests::make_test_app_with_channels().await;
-        let size = Size::new(/*width*/ 100, /*height*/ 60);
+        let size = Size::new(/*width*/ 100, height);
         let mut tui = crate::tui::test_support::make_test_tui_with_size(size)?;
         tui.set_owned_screen(/*owned*/ false)?;
         app.render_chat_widget_frame(&mut tui, size)?;
@@ -61,6 +61,7 @@ async fn patch_approval_updates_retained_history_after_other_activity() -> Resul
         while let Ok(event) = events.try_recv() {
             Box::pin(app.handle_event(&mut tui, &mut server, event)).await?;
         }
+        assert!(!app.transcript_reflow.has_pending_reflow());
         let history_text = |app: &App| {
             app.transcript_cells
                 .iter()
@@ -70,7 +71,10 @@ async fn patch_approval_updates_retained_history_after_other_activity() -> Resul
                 .join("\n")
         };
         let pending = history_text(&app);
-        assert!(pending.contains("Awaiting approval"), "{pending}");
+        assert!(
+            pending.contains("Awaiting approval · f5 to review"),
+            "{pending}"
+        );
         assert!(pending.find("sample.txt").unwrap() < pending.find("Later notice").unwrap());
         app.handle_draw_pre_render(&mut tui, size)?;
         app.render_chat_widget_frame(&mut tui, size)?;
@@ -204,7 +208,10 @@ async fn approval_status_updates_after_parallel_activity_moves_command_into_hist
                 .join("\n")
         };
         let pending = history_text(&app);
-        assert!(pending.contains("Awaiting approval"), "{pending}");
+        assert!(
+            pending.contains("Awaiting approval · f5 to review"),
+            "{pending}"
+        );
         assert!(
             pending.find("date").unwrap() < pending.find("Later notice").unwrap(),
             "{pending}"

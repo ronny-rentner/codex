@@ -1193,8 +1193,9 @@ impl App {
                 self.insert_history_cell(tui, cell);
             }
             AppEvent::ExecApprovalRequested { thread_id, call_id, approval_id } => {
+                let review_key = self.keymap.primary_hint(crate::keymap::KeymapContext::Global, "open_approvals");
                 self.update_exec_approval_history(tui, thread_id, |cell| {
-                    cell.request_approval(&call_id, approval_id.clone())
+                    cell.request_approval(&call_id, approval_id.clone(), review_key)
                 })?;
             }
             AppEvent::ExecApprovalResolved { thread_id, approval_id } => {

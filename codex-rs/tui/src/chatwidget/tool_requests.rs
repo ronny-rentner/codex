@@ -308,12 +308,16 @@ impl ChatWidget {
 
     pub(crate) fn handle_exec_approval_now(&mut self, ev: ExecApprovalRequestEvent) {
         self.flush_answer_stream_with_separator();
+        let review_key = self
+            .bottom_pane
+            .keymap()
+            .primary_hint(crate::keymap::KeymapContext::Global, "open_approvals");
         if let Some(cell) = self
             .transcript
             .active_cell
             .as_mut()
             .and_then(|cell| cell.as_any_mut().downcast_mut::<ExecCell>())
-            && cell.request_approval(&ev.call_id, ev.effective_approval_id())
+            && cell.request_approval(&ev.call_id, ev.effective_approval_id(), review_key)
         {
             self.bump_active_cell_revision();
         }
@@ -375,7 +379,11 @@ impl ChatWidget {
         self.app_event_tx.send(AppEvent::UpdatePatchApproval {
             thread_id: self.thread_id,
             call_id: Some(ev.call_id.clone()),
-            state: history_cell::PatchApprovalState::Pending,
+            state: history_cell::PatchApprovalState::Pending(
+                self.bottom_pane
+                    .keymap()
+                    .primary_hint(crate::keymap::KeymapContext::Global, "open_approvals"),
+            ),
         });
 
         let changed_paths = ev.changes.keys().cloned().collect();

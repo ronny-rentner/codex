@@ -6,6 +6,8 @@
 
 use super::*;
 use crate::terminal_hyperlinks::HyperlinkLine;
+use crossterm::SynchronizedUpdate;
+use std::io::stdout;
 use std::sync::Weak;
 
 const DESKTOP_THREAD_OPENED_MESSAGE: &str = "Opened this session in the Desktop app.";
@@ -42,10 +44,14 @@ impl App {
         call_id: Option<&str>,
         state: history_cell::PatchApprovalState,
     ) -> Result<()> {
+        let size = tui.terminal.last_known_screen_size;
+        let visible_rows = size.height.saturating_sub(
+            self.with_chat_widget_frame(size.width, |desired_height, _| desired_height),
+        );
         self.update_approval_history(tui, thread_id, |cell| {
             cell.as_any()
                 .downcast_ref::<history_cell::PatchHistoryCell>()
-                .is_some_and(|patch| patch.update_approval(call_id, state))
+                .is_some_and(|patch| patch.update_approval(call_id, state, visible_rows))
         })
     }
 
@@ -55,8 +61,24 @@ impl App {
         thread_id: Option<ThreadId>,
         update: impl Fn(&dyn HistoryCell) -> bool,
     ) -> Result<()> {
+        stdout().sync_update(|_| -> Result<()> {
+            if self.apply_approval_history_update(tui, thread_id, update)? {
+                let size = tui.terminal.last_known_screen_size;
+                self.handle_draw_pre_render(tui, size)?;
+                self.render_chat_widget_frame(tui, size)?;
+            }
+            Ok(())
+        })?
+    }
+
+    fn apply_approval_history_update(
+        &mut self,
+        tui: &mut tui::Tui,
+        thread_id: Option<ThreadId>,
+        update: impl Fn(&dyn HistoryCell) -> bool,
+    ) -> Result<bool> {
         if thread_id != self.chat_widget.thread_id() {
-            return Ok(());
+            return Ok(false);
         }
         let width = self
             .chat_widget
@@ -71,11 +93,11 @@ impl App {
             changed |= update(cell.as_ref());
         }
         if !changed {
-            return Ok(());
+            return Ok(false);
         }
         if tui.is_owned_screen() {
             tui.frame_requester().schedule_frame();
-            return Ok(());
+            return Ok(false);
         }
         if let Some(previous_lines) = previous_lines {
             let updated_lines = self.render_transcript_lines_for_reflow(width).lines;
@@ -100,11 +122,11 @@ impl App {
                     );
                 }
                 tui.frame_requester().schedule_frame();
-                return Ok(());
+                return Ok(true);
             }
         }
         self.schedule_immediate_resize_reflow(tui);
-        Ok(())
+        Ok(self.overlay.is_none())
     }
 
     pub(super) fn link_viewed_image(&self, cell: &mut dyn HistoryCell) {

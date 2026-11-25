@@ -25,7 +25,9 @@ impl ExecCell {
                 lines.push("".into());
             }
             if self.awaiting_approval(&call.call_id) {
-                lines.push(Line::from("⚠ Awaiting approval".red().bold()).into());
+                lines.push(
+                    Line::from(format!("⚠ {}", self.pending_approval_title()).red().bold()).into(),
+                );
             }
             let script = strip_bash_lc_and_escape(&call.command);
             let highlighted_script = highlight_bash_to_lines(&script);

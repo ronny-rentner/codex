@@ -382,7 +382,7 @@ impl ExecCell {
                 },
                 " ".into(),
                 if self.has_pending_approval() {
-                    "Awaiting approval".red().bold()
+                    self.pending_approval_title().red().bold()
                 } else if self.is_active() {
                     "Exploring".bold()
                 } else {
@@ -548,7 +548,7 @@ impl ExecCell {
         };
 
         let title = if awaiting_approval {
-            title.red().bold()
+            self.pending_approval_title().red().bold()
         } else {
             title.bold()
         };

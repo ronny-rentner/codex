@@ -15,3 +15,10 @@ pub(crate) fn transcript_hint() -> String {
         crate::key_hint::ctrl(crossterm::event::KeyCode::Char('t')).display_label()
     )
 }
+
+pub(crate) fn pending_approval_title(key: Option<crate::key_hint::ShortcutHint>) -> String {
+    match key {
+        Some(key) => format!("Awaiting approval · {} to review", key.display_label()),
+        None => "Awaiting approval".into(),
+    }
+}
