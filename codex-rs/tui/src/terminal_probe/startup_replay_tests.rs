@@ -9,6 +9,18 @@ fn startup_replay_input(input: &[u8]) -> Vec<u8> {
 }
 
 #[test]
+fn preedit_mode_reports_are_consumed_but_preedit_and_commits_are_replayed() {
+    let input = b"\x1b[?2035;2$y\x1b]2035;one\ntwo\x1b\\\x1b]2035;\x1b\\typed";
+    assert_eq!(
+        startup_replay_input(input),
+        b"\x1b]2035;one\ntwo\x1b\\\x1b]2035;\x1b\\typed"
+    );
+    let mut partial = b"\x1b]2035;".to_vec();
+    partial.extend(std::iter::repeat_n(b'x', MAX_REPLAYED_OSC_BYTES + 10));
+    assert_eq!(startup_replay_input(&partial), partial);
+}
+
+#[test]
 fn startup_replay_bounds_oversized_osc_without_exposing_its_payload() {
     let mut input = b"typed\x1b]10;".to_vec();
     input.extend(std::iter::repeat_n(b'x', MAX_REPLAYED_OSC_BYTES));

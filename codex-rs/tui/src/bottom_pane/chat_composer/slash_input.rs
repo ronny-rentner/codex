@@ -304,6 +304,9 @@ impl ChatComposer {
                     if selected_command_dispatches_immediately_on_tab(&selected_cmd)
                         && let CommandItem::Builtin(cmd) = &selected_cmd
                     {
+                        if self.has_preedit() {
+                            return (InputResult::None, true);
+                        }
                         self.stage_selected_slash_command_history(&selected_cmd);
                         self.draft.textarea.set_text_clearing_elements("");
                         self.draft.is_bash_mode = false;
@@ -384,6 +387,9 @@ impl ChatComposer {
                 modifiers: KeyModifiers::NONE,
                 ..
             } => {
+                if self.draft.textarea.has_preedit() {
+                    return (InputResult::None, true);
+                }
                 if let Some(sel) = popup.selected_item() {
                     if self.blocks_direct_input && mode == SlashPopupInputMode::Normal {
                         let command_is_allowed = match &sel {

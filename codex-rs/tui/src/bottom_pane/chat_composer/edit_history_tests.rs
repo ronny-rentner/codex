@@ -594,6 +594,7 @@ fn undo_and_redo_restore_deleted_image_attachment() {
     assert_eq!(
         composer.draft_snapshot(),
         ComposerDraftSnapshot {
+            preedit: String::new(),
             vim_normal_mode: false,
             ..before.clone()
         }

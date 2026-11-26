@@ -45,6 +45,16 @@ fn alternate_scroll_report(input: &[u8]) -> Option<bool> {
 }
 
 #[cfg(unix)]
+fn preedit_report(input: &[u8]) -> Option<u8> {
+    match input {
+        b"\x1b[?2035;0$y" => Some(0),
+        b"\x1b[?2035;1$y" => Some(1),
+        b"\x1b[?2035;2$y" => Some(2),
+        _ => None,
+    }
+}
+
+#[cfg(unix)]
 #[cfg_attr(test, allow(dead_code))]
 mod imp {
     use super::DefaultColors;
@@ -76,6 +86,7 @@ mod imp {
     #[derive(Debug, Default, Clone, Copy, Eq, PartialEq)]
     pub(crate) struct StartupProbe {
         pub(crate) alternate_scroll_enabled: Option<bool>,
+        pub(crate) preedit_forwarding: Option<u8>,
         pub(crate) cursor_position: Option<Position>,
         pub(crate) default_colors: Option<DefaultColors>,
         pub(crate) keyboard_enhancement_supported: Option<bool>,
@@ -321,6 +332,7 @@ mod imp {
         }
         // Query before DA1 so its reply acts as a barrier even if mode 1007 is unsupported.
         query.extend_from_slice(b"\x1B[?1007$p");
+        query.extend_from_slice(b"\x1B[?2035$p");
         if probe_herdr {
             // Query a single inline RGB pixel without storing or displaying an image.
             query.extend_from_slice(b"\x1b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\");
@@ -427,6 +439,9 @@ mod imp {
         if probe.alternate_scroll_enabled.is_none() {
             probe.alternate_scroll_enabled =
                 buffer.windows(11).find_map(super::alternate_scroll_report);
+        }
+        if probe.preedit_forwarding.is_none() {
+            probe.preedit_forwarding = buffer.windows(11).find_map(super::preedit_report);
         }
         if probe.cursor_position.is_none() {
             probe.cursor_position = parse_cursor_position(buffer);
@@ -705,6 +720,7 @@ mod imp {
         fn startup_probe_parses_batched_terminal_responses() {
             let mut probe = StartupProbe {
                 alternate_scroll_enabled: None,
+                preedit_forwarding: None,
                 cursor_position: None,
                 default_colors: None,
                 keyboard_enhancement_supported: None,
@@ -715,7 +731,7 @@ mod imp {
             update_startup_probe(
                 &mut probe,
                 &mut saw_supported_keyboard,
-                b"\x1B[?1007;1$y\x1B[20;10R\x1B]11;rgb:1111/1111/1111\x07\x1B[?64;1;2c\x1B]10;rgb:eeee/eeee/eeee\x1B\\\x1B[?7u",
+                b"\x1B[?1007;1$y\x1B[?2035;2$y\x1B[20;10R\x1B]11;rgb:1111/1111/1111\x07\x1B[?64;1;2c\x1B]10;rgb:eeee/eeee/eeee\x1B\\\x1B[?7u",
                 StartupKeyboardEnhancementProbe::Query,
             );
 
@@ -723,6 +739,7 @@ mod imp {
                 probe,
                 StartupProbe {
                     alternate_scroll_enabled: Some(true),
+                    preedit_forwarding: Some(2),
                     cursor_position: Some(Position { x: 9, y: 19 }),
                     default_colors: Some(DefaultColors {
                         fg: (238, 238, 238),
@@ -743,6 +760,7 @@ mod imp {
         fn startup_probe_waits_for_identity_even_when_keyboard_probe_is_skipped() {
             let mut probe = StartupProbe {
                 alternate_scroll_enabled: None,
+                preedit_forwarding: None,
                 cursor_position: None,
                 default_colors: None,
                 keyboard_enhancement_supported: None,
@@ -816,6 +834,7 @@ mod imp {
                 probe,
                 StartupProbe {
                     alternate_scroll_enabled: Some(false),
+                    preedit_forwarding: None,
                     cursor_position: Some(Position { x: 9, y: 19 }),
                     default_colors: Some(DefaultColors {
                         fg: (238, 238, 238),

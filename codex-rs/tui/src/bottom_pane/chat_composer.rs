@@ -8,6 +8,14 @@
 //! bursts, especially on Windows. Paste timing uses Tokio's clock so asynchronous flush deadlines
 //! and input classification share a clock, including in paused-time tests. Copy shortcuts and right
 //! clicks preserve selected draft text.
+//! Terminal-forwarded preedit is an underlined, multiline preview at the insertion point, outside
+//! the committed draft and undo/history. Starting it clears selection highlighting without deletion.
+//! While it exists, the caret is hidden and submission/queuing are blocked. An empty update or the
+//! first Escape clears only the preview; a commit then enters through the normal input path.
+//! Completion menus use committed text. Forwarding follows composer focus; switching to another
+//! field disables it, while the last preview remains until a received update or local dismissal.
+//! Approval deferral treats preedit as typing, and explicit approval toggles remain available.
+//!
 //! Local recall retains full draft metadata for composer submissions and accepted command-line
 //! initial prompts; transcript replay seeds earlier prompts separately.
 //! When enabled, fullscreen right-click paste requires an editable composer without a selection,
@@ -18,7 +26,7 @@
 //! Owned transcripts keep persistent status below the composer and hints on a separate final row.
 //! Shortcut help opens a grouped action list above the composer and can switch to a keyboard.
 //! Its close hint replaces the final shortcuts row so input and persistent status stay anchored.
-//! Escape dismisses visible shortcut help before editing, transcript backtracking, or interruption.
+//! Without preedit, Escape dismisses visible shortcut help before editing, backtracking, or interruption.
 //! Fullscreen limits the composer height; wheel browsing preserves the caret until editor input.
 //! Transcript interactions borrow the hint footer through `ComposerRenderOptions`;
 //! its resolved presentation drives height, painting, and the focused cursor together.
@@ -742,6 +750,7 @@ pub(crate) struct ComposerDraft {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ComposerDraftSnapshot {
+    pub(crate) preedit: String,
     pub(crate) vim_normal_mode: bool,
     pub(crate) text: String,
     pub(crate) shell_mode: Option<bool>,
@@ -1253,6 +1262,24 @@ impl ChatComposer {
     /// Returns true if the composer currently contains no user-entered input.
     pub(crate) fn is_empty(&self) -> bool {
         self.draft.textarea.is_empty() && !self.draft.is_bash_mode && self.attachments.is_empty()
+    }
+
+    pub(crate) fn preedit_input_enabled(&self) -> bool {
+        self.draft.input_enabled
+            && !self.blocks_direct_input
+            && self.attachments.selected_remote_image_index.is_none()
+            && self.history_search.is_none()
+            && self.draft.textarea.vim_query().is_none()
+    }
+
+    pub(crate) fn has_preedit(&self) -> bool {
+        self.draft.textarea.has_preedit()
+    }
+
+    pub(crate) fn handle_preedit(&mut self, text: String) {
+        self.flush_pending_input();
+        self.draft.textarea.set_preedit(text);
+        self.draft.textarea_state.get_mut().follow_cursor();
     }
 
     /// Record local persistent-history metadata so the composer can navigate
@@ -2080,6 +2107,15 @@ impl ChatComposer {
 
         if matches!(key_event.kind, KeyEventKind::Release) {
             return (InputResult::None, false);
+        }
+
+        if self.preedit_input_enabled()
+            && self.has_preedit()
+            && key_event.code == KeyCode::Esc
+            && key_event.modifiers.is_empty()
+        {
+            self.handle_preedit(String::new());
+            return (InputResult::None, true);
         }
 
         let is_char = matches!(key_event.code, KeyCode::Char(_));
@@ -3350,6 +3386,9 @@ impl ChatComposer {
         should_queue: bool,
         now: Instant,
     ) -> (InputResult, bool) {
+        if self.has_preedit() {
+            return (InputResult::None, true);
+        }
         self.handle_paste_burst_flush(now);
 
         if !should_queue && self.handle_paste_enter(now) {
@@ -3505,6 +3544,9 @@ impl ChatComposer {
     /// Check if the first line is a bare slash command (no args) and dispatch it.
     /// Returns Some(InputResult) if a command was dispatched, None otherwise.
     fn try_dispatch_bare_slash_command(&mut self) -> Option<InputResult> {
+        if self.has_preedit() {
+            return None;
+        }
         let command = self
             .slash_input()
             .bare_command(self.draft.textarea.text())?;
@@ -3528,6 +3570,9 @@ impl ChatComposer {
     /// Check if the input is a slash command with args (e.g., /review args) and dispatch it.
     /// Returns Some(InputResult) if a command was dispatched, None otherwise.
     fn try_dispatch_slash_command_with_args(&mut self) -> Option<InputResult> {
+        if self.has_preedit() {
+            return None;
+        }
         let text = self.draft.textarea.text().to_string();
         let inline_command = self.slash_input().inline_command(&text)?;
         let command = inline_command.command;
@@ -5015,7 +5060,9 @@ impl ChatComposer {
         if options.max_height.is_none() {
             state.follow_cursor();
         }
-        let textarea_is_empty = self.draft.textarea.text().is_empty() && !self.draft.is_bash_mode;
+        let textarea_is_empty = self.draft.textarea.text().is_empty()
+            && !self.has_preedit()
+            && !self.draft.is_bash_mode;
         if self.draft.input_enabled {
             if let Some(mask_char) = mask_char {
                 self.draft
@@ -5188,6 +5235,91 @@ mod tests {
             ),
             rx,
         )
+    }
+
+    #[test]
+    fn preedit_blocks_submit_and_queue_until_normal_commit_arrives() {
+        let (mut composer, _events) = new_test_composer();
+        composer.set_disable_paste_burst(true);
+        composer.handle_paste("before ".into());
+        composer.handle_preedit("provisional\nwords".into());
+        composer.set_task_running(true);
+        for key in [KeyCode::Enter, KeyCode::Tab] {
+            assert!(matches!(
+                composer.handle_key_event(key.into()).0,
+                InputResult::None
+            ));
+        }
+        assert_eq!(composer.current_text(), "before ");
+        assert!(composer.history.startup_local_history().is_empty());
+        composer.handle_preedit(String::new());
+        composer.handle_paste("committed\nwords".into());
+        assert_eq!(composer.current_text(), "before committed\nwords");
+        assert!(composer.history.startup_local_history().is_empty());
+        assert!(matches!(
+            composer.handle_key_event(KeyCode::Tab.into()).0,
+            InputResult::Queued { text, .. } if text == "before committed\nwords"
+        ));
+    }
+
+    #[test]
+    fn escape_dismisses_only_preedit_and_completions_see_only_committed_text() {
+        let (mut composer, _events) = new_test_composer();
+        composer.set_disable_paste_burst(true);
+        composer.handle_paste("draft".into());
+        composer.handle_preedit("/help @file".into());
+        assert!(!composer.popups.active());
+        assert!(matches!(
+            composer.handle_key_event(KeyCode::Esc.into()).0,
+            InputResult::None
+        ));
+        assert!(!composer.has_preedit());
+        assert_eq!(composer.current_text(), "draft");
+        composer.handle_preedit("new words".into());
+        assert!(composer.has_preedit());
+        composer.submit_keys = vec![key_hint::ctrl(KeyCode::Char('s'))];
+        assert!(matches!(
+            composer
+                .handle_key_event(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL))
+                .0,
+            InputResult::None
+        ));
+        assert_eq!(composer.current_text(), "draft");
+    }
+
+    #[test]
+    fn history_search_leaves_preedit_in_the_composer() {
+        let (mut composer, _events) = new_test_composer();
+        composer.handle_preedit("unfinished".into());
+        composer.handle_key_event(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
+        assert!(composer.history_search.is_some());
+        assert!(!composer.preedit_input_enabled());
+        composer.handle_key_event(KeyCode::Esc.into());
+        assert!(composer.preedit_input_enabled());
+        assert!(composer.has_preedit());
+        composer.handle_key_event(KeyCode::Esc.into());
+        assert!(!composer.has_preedit());
+    }
+
+    #[test]
+    fn preedit_allows_completion_but_blocks_popup_command_dispatch() {
+        let (mut composer, _events) = new_test_composer();
+        composer.set_disable_paste_burst(true);
+        composer.handle_paste("/confi".into());
+        composer.handle_preedit("provisional".into());
+        composer.submit_keys = vec![key_hint::ctrl(KeyCode::Char('s'))];
+        assert!(matches!(composer.popups.active, ActivePopup::Command(_)));
+        assert!(matches!(
+            composer.handle_key_event(KeyCode::Enter.into()).0,
+            InputResult::None
+        ));
+        assert_eq!(composer.current_text(), "/confi");
+        assert!(matches!(
+            composer.handle_key_event(KeyCode::Tab.into()).0,
+            InputResult::None
+        ));
+        assert_eq!(composer.current_text(), "/config ");
+        assert!(composer.has_preedit());
     }
 
     #[test]

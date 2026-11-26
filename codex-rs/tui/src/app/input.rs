@@ -350,6 +350,17 @@ impl App {
         contexts.with_voice_toggle(&self.keymap)
     }
 
+    pub(super) fn preedit_input_enabled(&self) -> bool {
+        self.overlay.is_none()
+            && !self.sidebar_has_focus()
+            && self.focused_document().is_none()
+            && !self.transcript_view.is_search_editing()
+            && !self.transcript_view.is_select_mode()
+            && !self.transcript_view.is_activity_focused()
+            && !self.backtrack.overlay_preview_active
+            && self.chat_widget.preedit_input_enabled()
+    }
+
     pub(super) async fn launch_external_editor(&mut self, tui: &mut tui::Tui) {
         self.chat_widget
             .empty_state_animation

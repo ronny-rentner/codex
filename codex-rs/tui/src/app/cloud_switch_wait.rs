@@ -125,6 +125,7 @@ fn handle_cloud_switch_event(
             app.cancel_pending_key_chord();
             show_cloud_switch_hint(app, progress);
         }
+        tui::TuiEvent::Preedit(text) => app.chat_widget.handle_preedit(text),
         tui::TuiEvent::Mouse(mouse) => {
             app.start_right_click_paste(tui, mouse, ClipboardPasteContext::DraftHandoff);
         }

@@ -826,7 +826,9 @@ impl BottomPane {
         match self.approval_prompt_mode {
             ApprovalPromptMode::Auto => true,
             ApprovalPromptMode::WhenInputEmpty => {
-                self.composer.is_empty() && !self.composer.is_in_paste_burst()
+                self.composer.is_empty()
+                    && !self.composer.has_preedit()
+                    && !self.composer.is_in_paste_burst()
             }
             ApprovalPromptMode::Manual => false,
         }
@@ -1365,6 +1367,34 @@ impl BottomPane {
     /// Returns whether the composer currently accepts interactive draft edits.
     pub(crate) fn composer_input_enabled(&self) -> bool {
         self.composer.input_enabled()
+    }
+
+    pub(crate) fn preedit_input_enabled(&self) -> bool {
+        !self.warnings_active()
+            && self.view_stack.is_empty()
+            && !self
+                .questions
+                .as_ref()
+                .is_some_and(|questions| questions.expanded)
+            && self.composer.preedit_input_enabled()
+    }
+
+    pub(crate) fn composer_has_preedit(&self) -> bool {
+        self.composer.has_preedit()
+    }
+
+    pub(crate) fn dismiss_preedit(&mut self) -> bool {
+        if !self.preedit_input_enabled() || !self.composer.has_preedit() {
+            return false;
+        }
+        self.handle_preedit(String::new());
+        true
+    }
+
+    pub(crate) fn handle_preedit(&mut self, text: String) {
+        self.composer.handle_preedit(text);
+        self.record_composer_activity_at(Instant::now());
+        self.request_redraw();
     }
 
     pub(crate) fn composer_pending_pastes(&self) -> Vec<(String, String)> {
@@ -3378,6 +3408,32 @@ mod tests {
 
         assert_eq!(pane.view_stack.len(), 1);
         assert!(pane.delayed_approval_requests.is_empty());
+    }
+
+    #[test]
+    fn preedit_defers_approval_and_survives_explicit_modal_toggles() {
+        let (tx, _rx) = unbounded_channel();
+        let mut pane = test_pane(AppEventSender::new(tx));
+        pane.set_approval_prompt_mode(codex_config::types::ApprovalPromptMode::WhenInputEmpty);
+        pane.handle_preedit("unfinished\nthought".into());
+        pane.push_approval_request(exec_request(), &Features::default());
+        pane.pre_draw_tick_at(Instant::now() + APPROVAL_PROMPT_TYPING_IDLE_DELAY);
+        assert!(!pane.has_active_modal());
+        assert!(pane.preedit_input_enabled());
+        assert!(pane.toggle_pending_approval());
+        assert!(!pane.preedit_input_enabled());
+        assert!(!pane.dismiss_preedit());
+        assert!(pane.toggle_pending_approval());
+        assert!(pane.preedit_input_enabled());
+        assert!(pane.composer_has_preedit());
+        assert!(pane.dismiss_preedit());
+        assert!(!pane.composer_has_preedit());
+        assert!(pane.composer_text().is_empty());
+        pane.pre_draw_tick_at(Instant::now() + APPROVAL_PROMPT_TYPING_IDLE_DELAY);
+        assert!(pane.approval_can_open_automatically());
+        assert!(!pane.has_active_modal());
+        assert!(pane.toggle_pending_approval());
+        assert!(pane.has_active_modal());
     }
 
     #[test]

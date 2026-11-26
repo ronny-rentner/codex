@@ -15,10 +15,10 @@ pub(super) fn parse_startup_input(input: &[u8], probe_herdr: bool) -> (Vec<u8>, 
     let mut cursor = 0;
     let mut inside_paste = false;
     while cursor < input.len() {
-        if input
-            .get(cursor..cursor + 11)
-            .is_some_and(|report| super::alternate_scroll_report(report).is_some())
-        {
+        if input.get(cursor..cursor + 11).is_some_and(|report| {
+            super::alternate_scroll_report(report).is_some()
+                || super::preedit_report(report).is_some()
+        }) {
             cursor += 11;
             continue;
         }
@@ -67,8 +67,15 @@ pub(super) fn parse_startup_input(input: &[u8], probe_herdr: bool) -> (Vec<u8>, 
 
         if input[cursor..].starts_with(b"\x1b]") {
             if let Some((end, terminator_len)) = super::osc_payload_end(&input[cursor + 2..]) {
+                if input[cursor..].starts_with(b"\x1b]2035;") {
+                    replay.extend_from_slice(&input[cursor..cursor + 2 + end + terminator_len]);
+                }
                 cursor += 2 + end + terminator_len;
                 continue;
+            }
+            if input[cursor..].starts_with(b"\x1b]2035;") {
+                replay.extend_from_slice(&input[cursor..]);
+                break;
             }
             let end = input.len().min(cursor + MAX_REPLAYED_OSC_BYTES);
             replay.extend_from_slice(&input[cursor..end]);

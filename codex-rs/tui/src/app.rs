@@ -887,6 +887,21 @@ impl App {
         app_server: &mut AppServerSession,
         event: TuiEvent,
     ) -> Result<AppRunControl> {
+        if let TuiEvent::Preedit(text) = event {
+            self.cancel_pending_key_chord();
+            self.chat_widget.handle_preedit(text);
+            return Ok(AppRunControl::Continue);
+        }
+        if matches!(&event, TuiEvent::Key(key)
+            if key.code == KeyCode::Esc
+                && key.modifiers.is_empty()
+                && key.kind != KeyEventKind::Release)
+            && self.preedit_input_enabled()
+            && self.chat_widget.dismiss_preedit()
+        {
+            self.cancel_pending_key_chord();
+            return Ok(AppRunControl::Continue);
+        }
         match &event {
             TuiEvent::Draw
             | TuiEvent::Mouse(crossterm::event::MouseEvent {
@@ -1434,7 +1449,7 @@ impl App {
                 TuiEvent::Mouse(mouse) => {
                     self.start_right_click_paste(tui, mouse, ClipboardPasteContext::Composer);
                 }
-                TuiEvent::FocusLost => {}
+                TuiEvent::FocusLost | TuiEvent::Preedit(_) => {}
             }
         }
         if draws_history {

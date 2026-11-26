@@ -302,6 +302,7 @@ impl<S: EventSource + Default + Unpin> TuiEventStream<S> {
                 Some(TuiEvent::Resize(size))
             }
             Event::Paste(pasted) => Some(TuiEvent::Paste(pasted)),
+            Event::Preedit(text) => Some(TuiEvent::Preedit(text)),
             Event::FocusGained => {
                 self.terminal_focused.store(true, Ordering::Relaxed);
                 // Keep the startup-cached palette: querying terminal colors here blocks the
@@ -479,6 +480,20 @@ mod tests {
 
         assert!(matches!(stream.next().await, Some(TuiEvent::FocusLost)));
         assert!(!terminal_focused.load(Ordering::Relaxed));
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn preedit_clear_is_delivered_before_normal_commit_input() {
+        let (broker, handle, _draw_tx, draw_rx, terminal_focused) = setup();
+        let mut stream = make_stream(broker, draw_rx, terminal_focused);
+        handle.send(Ok(Event::Preedit("one\ntwo".into())));
+        handle.send(Ok(Event::Preedit(String::new())));
+        handle.send(Ok(Event::Key(KeyCode::Char('o').into())));
+        assert!(matches!(stream.next().await, Some(TuiEvent::Preedit(text)) if text == "one\ntwo"));
+        assert!(matches!(stream.next().await, Some(TuiEvent::Preedit(text)) if text.is_empty()));
+        assert!(
+            matches!(stream.next().await, Some(TuiEvent::Key(key)) if key.code == KeyCode::Char('o'))
+        );
     }
 
     #[tokio::test(flavor = "current_thread")]

@@ -630,6 +630,23 @@ impl ChatWidget {
         self.refresh_startup_recovery();
     }
 
+    pub(crate) fn preedit_input_enabled(&self) -> bool {
+        !self.is_read_only_view()
+            && !self.has_provider_error()
+            && self.bottom_pane.preedit_input_enabled()
+    }
+
+    pub(crate) fn dismiss_preedit(&mut self) -> bool {
+        self.bottom_pane.dismiss_preedit()
+    }
+
+    pub(crate) fn handle_preedit(&mut self, text: String) {
+        if !text.is_empty() {
+            self.cancel_startup_submission();
+        }
+        self.bottom_pane.handle_preedit(text);
+    }
+
     pub(crate) fn is_in_paste_burst(&self) -> bool {
         self.bottom_pane.is_in_paste_burst()
     }

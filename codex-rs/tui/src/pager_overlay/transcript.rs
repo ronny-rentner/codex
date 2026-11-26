@@ -242,7 +242,7 @@ impl TranscriptOverlay {
                 self.draw(tui)?;
                 return Ok(completed_copy);
             }
-            TuiEvent::FocusLost => None,
+            TuiEvent::FocusLost | TuiEvent::Preedit(_) => None,
         };
         if let Some(action) = action {
             self.apply_action(tui, action);
