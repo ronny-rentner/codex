@@ -892,16 +892,6 @@ impl App {
             self.chat_widget.handle_preedit(text);
             return Ok(AppRunControl::Continue);
         }
-        if matches!(&event, TuiEvent::Key(key)
-            if key.code == KeyCode::Esc
-                && key.modifiers.is_empty()
-                && key.kind != KeyEventKind::Release)
-            && self.preedit_input_enabled()
-            && self.chat_widget.dismiss_preedit()
-        {
-            self.cancel_pending_key_chord();
-            return Ok(AppRunControl::Continue);
-        }
         match &event {
             TuiEvent::Draw
             | TuiEvent::Mouse(crossterm::event::MouseEvent {

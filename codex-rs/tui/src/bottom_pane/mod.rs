@@ -1371,7 +1371,6 @@ impl BottomPane {
 
     pub(crate) fn preedit_input_enabled(&self) -> bool {
         !self.warnings_active()
-            && self.view_stack.is_empty()
             && !self
                 .questions
                 .as_ref()
@@ -3411,7 +3410,7 @@ mod tests {
     }
 
     #[test]
-    fn preedit_defers_approval_and_survives_explicit_modal_toggles() {
+    fn preedit_delays_automatic_approval_opening_and_survives_f5_review() {
         let (tx, _rx) = unbounded_channel();
         let mut pane = test_pane(AppEventSender::new(tx));
         pane.set_approval_prompt_mode(codex_config::types::ApprovalPromptMode::WhenInputEmpty);
@@ -3421,8 +3420,6 @@ mod tests {
         assert!(!pane.has_active_modal());
         assert!(pane.preedit_input_enabled());
         assert!(pane.toggle_pending_approval());
-        assert!(!pane.preedit_input_enabled());
-        assert!(!pane.dismiss_preedit());
         assert!(pane.toggle_pending_approval());
         assert!(pane.preedit_input_enabled());
         assert!(pane.composer_has_preedit());
