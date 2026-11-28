@@ -772,7 +772,7 @@ impl ChatWidget {
                     }
                 }),
             StatusLineItem::Status => Some(self.run_state_status_text()),
-            StatusLineItem::Permissions => Some(permissions_display(&self.config)),
+            StatusLineItem::Permissions => Some(permissions_display(&self.config, "Sandbox RO")),
             StatusLineItem::ApprovalMode => Some(approval_mode_display(&self.config)),
             StatusLineItem::UsedTokens => {
                 let usage = self.status_line_total_usage();
@@ -1252,7 +1252,15 @@ fn matches_window_label(window: &RateLimitWindowDisplay, label: &str) -> bool {
         == Some(label)
 }
 
-pub(super) fn permissions_display(config: &Config) -> String {
+fn permission_summary(config: &Config) -> String {
+    summarize_permission_profile(
+        &config.permissions.effective_permission_profile(),
+        &PathUri::from_abs_path(&config.cwd),
+        &config.effective_workspace_roots(),
+    )
+}
+
+pub(super) fn permissions_display(config: &Config, read_only_label: &str) -> String {
     let active_permission_profile = config.permissions.active_permission_profile();
     if let Some(active_permission_profile) = active_permission_profile.as_ref()
         && !active_permission_profile.id.starts_with(':')
@@ -1260,23 +1268,16 @@ pub(super) fn permissions_display(config: &Config) -> String {
         return active_permission_profile.id.clone();
     }
 
-    let permission_profile = config.permissions.effective_permission_profile();
-    let summary = summarize_permission_profile(
-        &permission_profile,
-        &PathUri::from_abs_path(&config.cwd),
-        &config.effective_workspace_roots(),
-    );
-    if let Some(details) = summary.strip_prefix("read-only")
-        && !details.contains("(network access enabled)")
-    {
-        return "Read Only".to_string();
+    let summary = permission_summary(config);
+    if summary == "read-only" {
+        return read_only_label.to_string();
     }
     if let Some(details) = summary.strip_prefix("workspace-write")
         && !details.contains("(network access enabled)")
     {
         return "Workspace".to_string();
     }
-    if permission_profile == PermissionProfile::Disabled {
+    if config.permissions.effective_permission_profile() == PermissionProfile::Disabled {
         return "Full Access".to_string();
     }
 
@@ -1288,6 +1289,9 @@ fn approval_mode_display(config: &Config) -> String {
     if approval_policy == AskForApproval::OnRequest {
         return match config.approvals_reviewer {
             ApprovalsReviewer::AutoReview => "Approve for me".to_string(),
+            ApprovalsReviewer::User if permission_summary(config) == "read-only" => {
+                "Ask outside".to_string()
+            }
             ApprovalsReviewer::User => "Ask for approval".to_string(),
         };
     }

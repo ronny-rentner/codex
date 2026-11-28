@@ -315,7 +315,7 @@ impl ChatWidget {
         let permissions = self
             .thread_settings_confirmed
             .then(|| StatuslineStatePermissions {
-                display_name: permissions_display(&self.config),
+                display_name: permissions_display(&self.config, "Read Only"),
                 profile_id: permissions
                     .active_permission_profile()
                     .map(|profile| profile.id),
