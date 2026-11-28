@@ -3,6 +3,8 @@ source: tui/src/chatwidget/tests/exec_flow.rs
 expression: normalize_snapshot_paths(contents)
 ---
 
+⚠ Awaiting approval
+
 
   Would you like to make the following edits?
 

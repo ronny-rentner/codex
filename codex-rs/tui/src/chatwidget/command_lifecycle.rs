@@ -146,10 +146,6 @@ impl ChatWidget {
         else {
             return;
         };
-        self.app_event_tx.send(AppEvent::ClearExecApprovals {
-            thread_id: self.thread_id,
-            call_id: Some(id.clone()),
-        });
         if is_unified_exec_source(*source) {
             if let Some(process_id) = process_id.as_deref()
                 && self
@@ -355,7 +351,7 @@ impl ChatWidget {
                 parsed_cmd,
                 source,
                 /*interaction_input*/ None,
-                self.local_settings.tui.animations && self.local_settings.tui.effects.progress,
+                self.local_settings.animate_activity_dots(),
             )));
             self.bump_active_cell_revision();
         }
@@ -480,7 +476,7 @@ impl ChatWidget {
                     parsed,
                     source,
                     /*interaction_input*/ None,
-                    self.local_settings.tui.animations && self.local_settings.tui.effects.progress,
+                    self.local_settings.animate_activity_dots(),
                 );
                 let completed = orphan.complete_call(&id, output, duration);
                 debug_assert!(completed, "new orphan exec cell should contain {id}");
@@ -495,7 +491,7 @@ impl ChatWidget {
                     parsed,
                     source,
                     /*interaction_input*/ None,
-                    self.local_settings.tui.animations && self.local_settings.tui.effects.progress,
+                    self.local_settings.animate_activity_dots(),
                 );
                 let completed = cell.complete_call(&id, output, duration);
                 debug_assert!(completed, "new exec cell should contain {id}");

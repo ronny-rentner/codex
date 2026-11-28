@@ -236,11 +236,16 @@ impl StatusIndicator<'_> {
             MotionMode::from_animations_enabled(row.animations_enabled && row.effects.shimmer);
 
         let mut spans = Vec::with_capacity(5);
-        if let Some(indicator) = activity_indicator(
-            Some(self.timer.last_resume_at),
-            progress,
-            ReducedMotionIndicator::Hidden,
-        ) {
+        let indicator = if row.effects.shimmer {
+            activity_indicator(
+                Some(self.timer.last_resume_at),
+                progress,
+                ReducedMotionIndicator::Hidden,
+            )
+        } else {
+            (progress == MotionMode::Animated).then(|| "•".dim())
+        };
+        if let Some(indicator) = indicator {
             spans.push(indicator);
             spans.push(" ".into());
         }
@@ -304,9 +309,8 @@ impl Renderable for StatusIndicator<'_> {
         }
         if self.row.animations_enabled || self.timer.display_started_at.is_some() {
             let interval_ms = if self.row.animations_enabled
-                && (self.row.effects.progress
-                    || (self.row.effects.shimmer
-                        && !contains_rtl_or_arabic_number(&self.row.header)))
+                && self.row.effects.shimmer
+                && (self.row.effects.progress || !contains_rtl_or_arabic_number(&self.row.header))
             {
                 32
             } else {

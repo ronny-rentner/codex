@@ -2,7 +2,7 @@ use super::*;
 use pretty_assertions::assert_eq;
 
 #[test]
-fn patch_approval_is_visible_in_every_transcript_view_and_clears_on_resolution() {
+fn patch_previews_show_the_edit_and_its_outcome_in_every_transcript_view() {
     let patch = new_patch_event(
         HashMap::from([(
             PathBuf::from("sample.txt"),
@@ -13,74 +13,18 @@ fn patch_approval_is_visible_in_every_transcript_view_and_clears_on_resolution()
         Path::new("."),
     )
     .with_activity_id("edit".into());
-    let pending = PatchApprovalState::Pending(Some(crate::key_hint::ShortcutHint::Single(
-        crate::key_hint::plain(crossterm::event::KeyCode::F(6)),
-    )));
-    for (state, expected) in [
-        (pending, "Awaiting approval · f6 to review"),
-        (PatchApprovalState::Resolved, "Added sample.txt"),
-        (pending, "Awaiting approval · f6 to review"),
-        (PatchApprovalState::Declined, "Edit declined"),
+    assert!(patch.mark_declined("patch:edit"));
+    for lines in [
+        patch.display_lines(80),
+        visible_lines(patch.compact_hyperlink_lines(80)),
+        visible_lines(patch.transcript_hyperlink_lines(80)),
+        patch.raw_lines(),
     ] {
-        patch.update_approval(Some("edit"), state, /*visible_rows*/ 20);
-        for (lines, repeated) in [
-            (patch.display_lines(80), true),
-            (visible_lines(patch.compact_hyperlink_lines(80)), false),
-            (visible_lines(patch.transcript_hyperlink_lines(80)), true),
-            (patch.raw_lines(), true),
-        ] {
-            if state == pending {
-                assert!(lines[0].to_string().contains(expected));
-                assert_eq!(
-                    lines.last().unwrap().to_string() == "⚠ Awaiting approval · f6 to review",
-                    repeated
-                );
-            }
-            let text = Text::from(lines).to_string();
-            assert!(text.contains(expected), "{text}");
-            assert!(text.contains("sample.txt"), "{text}");
-            assert!(text.contains("new content"), "{text}");
-            assert_eq!(text.contains("Awaiting approval"), state == pending);
-        }
-    }
-    patch.update_approval(
-        Some("edit"),
-        PatchApprovalState::Resolved,
-        /*visible_rows*/ 20,
-    );
-    assert!(
-        Text::from(patch.display_lines(80))
-            .to_string()
-            .contains("Edit declined")
-    );
-}
-
-#[test]
-fn patch_approval_footer_only_repeats_when_the_diff_exceeds_visible_rows() {
-    for content in ["one line\n".to_owned(), "many lines\n".repeat(80)] {
-        let patch = new_patch_event(
-            HashMap::from([(
-                PathBuf::from("sample.txt"),
-                FileChange::Add {
-                    content: content.clone(),
-                },
-            )]),
-            Path::new("."),
-        )
-        .with_activity_id("edit".into());
-        patch.update_approval(
-            Some("edit"),
-            PatchApprovalState::Pending(None),
-            /*visible_rows*/ 20,
-        );
-        let text = Text::from(patch.display_lines(80)).to_string();
-        assert_eq!(
-            text.matches("Awaiting approval").count(),
-            if content == "one line\n" { 1 } else { 2 }
-        );
-        patch.set_approval_visible_rows(100);
-        let text = Text::from(patch.display_lines(80)).to_string();
-        assert_eq!(text.matches("Awaiting approval").count(), 1);
+        let text = Text::from(lines).to_string();
+        assert!(text.contains("Edit declined"), "{text}");
+        assert!(text.contains("sample.txt"), "{text}");
+        assert!(text.contains("new content"), "{text}");
+        assert!(!text.contains("Awaiting approval"), "{text}");
     }
 }
 

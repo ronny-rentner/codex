@@ -24,45 +24,17 @@ pub(super) struct ThreadUsageStatusHistory {
 }
 
 impl App {
-    pub(super) fn update_exec_approval_history(
+    pub(super) fn show_declined_file_change(
         &mut self,
         tui: &mut tui::Tui,
         thread_id: Option<ThreadId>,
-        update: impl Fn(&crate::exec_cell::ExecCell) -> bool,
+        id: &str,
     ) -> Result<()> {
-        self.update_approval_history(tui, thread_id, |cell| {
-            cell.as_any()
-                .downcast_ref::<crate::exec_cell::ExecCell>()
-                .is_some_and(&update)
-        })
-    }
-
-    pub(super) fn update_patch_approval_history(
-        &mut self,
-        tui: &mut tui::Tui,
-        thread_id: Option<ThreadId>,
-        call_id: Option<&str>,
-        state: history_cell::PatchApprovalState,
-    ) -> Result<()> {
-        let size = tui.terminal.last_known_screen_size;
-        let visible_rows = size.height.saturating_sub(
-            self.with_chat_widget_frame(size.width, |desired_height, _| desired_height),
-        );
-        self.update_approval_history(tui, thread_id, |cell| {
-            cell.as_any()
-                .downcast_ref::<history_cell::PatchHistoryCell>()
-                .is_some_and(|patch| patch.update_approval(call_id, state, visible_rows))
-        })
-    }
-
-    fn update_approval_history(
-        &mut self,
-        tui: &mut tui::Tui,
-        thread_id: Option<ThreadId>,
-        update: impl Fn(&dyn HistoryCell) -> bool,
-    ) -> Result<()> {
+        if thread_id != self.chat_widget.thread_id() {
+            return Ok(());
+        }
         stdout().sync_update(|_| -> Result<()> {
-            if self.apply_approval_history_update(tui, thread_id, update)? {
+            if self.mark_file_change_declined(tui, id)? {
                 let size = tui.terminal.last_known_screen_size;
                 self.handle_draw_pre_render(tui, size)?;
                 self.render_chat_widget_frame(tui, size)?;
@@ -71,15 +43,7 @@ impl App {
         })?
     }
 
-    fn apply_approval_history_update(
-        &mut self,
-        tui: &mut tui::Tui,
-        thread_id: Option<ThreadId>,
-        update: impl Fn(&dyn HistoryCell) -> bool,
-    ) -> Result<bool> {
-        if thread_id != self.chat_widget.thread_id() {
-            return Ok(false);
-        }
+    fn mark_file_change_declined(&mut self, tui: &mut tui::Tui, id: &str) -> Result<bool> {
         let width = self
             .chat_widget
             .history_wrap_width(tui.terminal.last_known_screen_size.width);
@@ -88,10 +52,12 @@ impl App {
             && self.initial_history_replay_buffer.is_none()
             && !self.transcript_reflow.has_pending_reflow())
         .then(|| self.render_transcript_lines_for_reflow(width).lines);
-        let mut changed = false;
-        for cell in &self.transcript_cells {
-            changed |= update(cell.as_ref());
-        }
+        let activity_id = format!("patch:{id}");
+        let changed = self.transcript_cells.iter().rev().any(|cell| {
+            cell.as_any()
+                .downcast_ref::<history_cell::PatchHistoryCell>()
+                .is_some_and(|patch| patch.mark_declined(&activity_id))
+        });
         if !changed {
             return Ok(false);
         }

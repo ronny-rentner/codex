@@ -1403,23 +1403,9 @@ pub(crate) enum AppEvent {
     FollowTranscript,
 
     InsertHistoryCell(Box<dyn HistoryCell>),
-    ExecApprovalRequested {
+    FileChangeDeclined {
         thread_id: Option<ThreadId>,
-        call_id: String,
-        approval_id: String,
-    },
-    ExecApprovalResolved {
-        thread_id: Option<ThreadId>,
-        approval_id: String,
-    },
-    ClearExecApprovals {
-        thread_id: Option<ThreadId>,
-        call_id: Option<String>,
-    },
-    UpdatePatchApproval {
-        thread_id: Option<ThreadId>,
-        call_id: Option<String>,
-        state: crate::history_cell::PatchApprovalState,
+        id: String,
     },
     /// FIFO barrier after the completed turn's history insertions.
     TurnTipReady {

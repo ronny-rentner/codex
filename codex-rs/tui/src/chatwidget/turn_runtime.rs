@@ -143,15 +143,6 @@ impl ChatWidget {
         completion: Option<history_cell::FinalMessageSeparator>,
         from_replay: bool,
     ) {
-        self.app_event_tx.send(AppEvent::ClearExecApprovals {
-            thread_id: self.thread_id,
-            call_id: None,
-        });
-        self.app_event_tx.send(AppEvent::UpdatePatchApproval {
-            thread_id: self.thread_id,
-            call_id: None,
-            state: history_cell::PatchApprovalState::Declined,
-        });
         if self.status_state.reasoning_resume_turn_id.is_some() {
             self.on_agent_reasoning_final();
         }

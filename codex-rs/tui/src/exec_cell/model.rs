@@ -6,17 +6,13 @@
 //! example, an orphan end that should render as a separate history entry).
 //! Transcript-only reasoning stays inside exploration groups so it does not split their
 //! compact display, while the expanded transcript retains its position between commands.
-//! Pending approval IDs identify their command until resolution or command completion.
 
 use std::borrow::Cow;
-use std::collections::HashMap;
-use std::sync::RwLock;
 use std::time::Duration;
 use std::time::Instant;
 
 use super::live_output::LiveCommandOutput;
 use crate::history_cell::ActivityGroup;
-use crate::key_hint::ShortcutHint;
 use codex_app_server_protocol::CommandExecutionSource as ExecCommandSource;
 use codex_protocol::parse_command::ParsedCommand;
 use itertools::Either;
@@ -101,7 +97,6 @@ pub(crate) struct ExecCall {
 #[derive(Debug)]
 pub(crate) struct ExecCell {
     pub(crate) group: ActivityGroup<ExecCall>,
-    pending_approvals: RwLock<HashMap<String, (String, Option<ShortcutHint>)>>,
     animations_enabled: bool,
 }
 
@@ -109,74 +104,8 @@ impl ExecCell {
     pub(crate) fn new(call: ExecCall, animations_enabled: bool) -> Self {
         Self {
             group: ActivityGroup::new(vec![call]),
-            pending_approvals: RwLock::new(HashMap::new()),
             animations_enabled,
         }
-    }
-
-    pub(crate) fn request_approval(
-        &self,
-        call_id: &str,
-        approval_id: String,
-        review_key: Option<ShortcutHint>,
-    ) -> bool {
-        if !self
-            .group
-            .calls
-            .iter()
-            .any(|call| call.call_id == call_id && call.duration.is_none())
-        {
-            return false;
-        }
-        self.pending_approvals
-            .write()
-            .expect("pending approvals lock poisoned")
-            .insert(approval_id, (call_id.to_owned(), review_key));
-        true
-    }
-
-    pub(crate) fn resolve_approval(&self, approval_id: &str) -> bool {
-        self.pending_approvals
-            .write()
-            .expect("pending approvals lock poisoned")
-            .remove(approval_id)
-            .is_some()
-    }
-
-    pub(crate) fn clear_approvals(&self, call_id: Option<&str>) -> bool {
-        let mut pending = self
-            .pending_approvals
-            .write()
-            .expect("pending approvals lock poisoned");
-        let previous = pending.len();
-        pending.retain(|_, (id, _)| call_id.is_some_and(|call_id| id != call_id));
-        previous != pending.len()
-    }
-
-    pub(super) fn awaiting_approval(&self, call_id: &str) -> bool {
-        self.pending_approvals
-            .read()
-            .expect("pending approvals lock poisoned")
-            .values()
-            .any(|(id, _)| id == call_id)
-    }
-
-    pub(super) fn pending_approval_title(&self) -> String {
-        let key = self
-            .pending_approvals
-            .read()
-            .expect("pending approvals lock poisoned")
-            .values()
-            .find_map(|(_, key)| *key);
-        crate::ui_consts::pending_approval_title(key)
-    }
-
-    pub(crate) fn has_pending_approval(&self) -> bool {
-        !self
-            .pending_approvals
-            .read()
-            .expect("pending approvals lock poisoned")
-            .is_empty()
     }
 
     pub(crate) fn add_call(
@@ -247,10 +176,6 @@ impl ExecCell {
         call.output = Some(output);
         call.duration = Some(duration);
         call.start_time = None;
-        self.pending_approvals
-            .get_mut()
-            .expect("pending approvals lock poisoned")
-            .retain(|_, (id, _)| id != call_id);
         true
     }
 
@@ -260,10 +185,6 @@ impl ExecCell {
     }
 
     pub(crate) fn mark_failed(&mut self) {
-        self.pending_approvals
-            .get_mut()
-            .expect("pending approvals lock poisoned")
-            .clear();
         for call in self.group.calls.iter_mut() {
             if call.duration.is_none() {
                 let elapsed = call

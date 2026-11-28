@@ -2613,6 +2613,22 @@ impl BottomPane {
     }
 
     fn status_renderable(&self) -> Option<RenderableItem<'_>> {
+        let reviewing = self
+            .active_view()
+            .is_some_and(|view| view.approval_count() > 0);
+        if reviewing || self.has_pending_approval() {
+            let mut label = String::from("⚠ Awaiting approval");
+            if !reviewing
+                && let Some(key) = self
+                    .keymap()
+                    .primary_hint(KeymapContext::Global, "open_approvals")
+            {
+                label.push_str(&format!(" · {} to review", key.display_label()));
+            }
+            return Some(RenderableItem::Owned(Box::new(Line::from(
+                label.red().bold(),
+            ))));
+        }
         self.status_widget()
             .map(|status| RenderableItem::Owned(Box::new(status.with_timer(&self.status_timer))))
     }
@@ -2669,12 +2685,12 @@ impl BottomPane {
             {
                 flex.push(/*flex*/ 0, RenderableItem::Borrowed(banner));
             }
-            if let Some(status) = self.status_renderable() {
+            let status = self.status_renderable();
+            let has_status = status.is_some();
+            if let Some(status) = status {
                 flex.push(/*flex*/ 0, status);
             }
-            if self.status.is_none()
-                && let Some(message) = &self.hook_status_message
-            {
+            if !has_status && let Some(message) = &self.hook_status_message {
                 flex.push(
                     /*flex*/ 0,
                     RenderableItem::Owned(Box::new(hook_status::HookStatus {
@@ -2685,7 +2701,7 @@ impl BottomPane {
             }
             // Avoid double-surfacing the same summary and avoid adding an extra
             // row while the status line is already visible.
-            if self.status_widget().is_none() && !self.unified_exec_footer.is_empty() {
+            if !has_status && !self.unified_exec_footer.is_empty() {
                 flex.push(
                     /*flex*/ 0,
                     RenderableItem::Borrowed(&self.unified_exec_footer),
@@ -2700,7 +2716,7 @@ impl BottomPane {
                 || !self.pending_input_preview.queued_messages.is_empty()
                 || !self.pending_input_preview.pending_steers.is_empty()
                 || !self.pending_input_preview.rejected_steers.is_empty();
-            let has_status_or_footer = self.status_widget().is_some()
+            let has_status_or_footer = has_status
                 || self.hook_status_message.is_some()
                 || !self.unified_exec_footer.is_empty();
             let has_inline_previews = has_pending_thread_approvals || has_pending_input;
@@ -3517,20 +3533,31 @@ mod tests {
                         .find("Would you like")
                         .expect("approval remains visible");
                     let status = text
-                        .find("Working")
-                        .expect("working status remains visible");
+                        .find("⚠ Awaiting approval")
+                        .expect("approval status remains visible");
                     assert!(status < queued, "{text}");
                     assert!(queued < approval, "{text}");
+                    assert!(!text.contains("Working"), "{text}");
+                    assert!(!text.contains("to review"), "{text}");
                     assert!(text.contains("Yes, proceed"), "{text}");
                     assert!(!text.contains("edit last queued message"), "{text}");
                     assert!(pane.toggle_pending_approval());
                     let text =
                         render_snapshot(&pane, Rect::new(0, 0, width, pane.desired_height(width)));
-                    assert!(text.contains("Working"), "{text}");
+                    assert!(
+                        text.contains("⚠ Awaiting approval · f5 to review"),
+                        "{text}"
+                    );
+                    assert!(!text.contains("Working"), "{text}");
                     assert!(text.contains("My queued thought"), "{text}");
                     assert!(!text.contains("Would you like"), "{text}");
                     assert!(pane.toggle_pending_approval());
                 }
+                pane.handle_key_event(KeyCode::Char('y').into());
+                let text =
+                    render_snapshot(&pane, Rect::new(0, 0, width, pane.desired_height(width)));
+                assert!(text.contains("Working"), "{text}");
+                assert!(!text.contains("Awaiting approval"), "{text}");
             }
         }
     }

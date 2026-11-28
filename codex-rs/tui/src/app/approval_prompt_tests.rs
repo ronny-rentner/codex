@@ -5,6 +5,7 @@ use super::*;
 #[tokio::test]
 async fn patch_approval_updates_retained_history_after_other_activity() -> Result<()> {
     use codex_app_server_protocol::FileUpdateChange;
+    use codex_app_server_protocol::ItemCompletedNotification;
     use codex_app_server_protocol::ItemStartedNotification;
     use codex_app_server_protocol::PatchApplyStatus;
     use codex_app_server_protocol::PatchChangeKind;
@@ -71,19 +72,38 @@ async fn patch_approval_updates_retained_history_after_other_activity() -> Resul
                 .join("\n")
         };
         let pending = history_text(&app);
-        assert!(
-            pending.contains("Awaiting approval · f5 to review"),
-            "{pending}"
-        );
+        assert!(pending.contains("new content"), "{pending}");
+        assert!(!pending.contains("Awaiting approval"), "{pending}");
         assert!(pending.find("sample.txt").unwrap() < pending.find("Later notice").unwrap());
         app.handle_draw_pre_render(&mut tui, size)?;
         app.render_chat_widget_frame(&mut tui, size)?;
-        app.chat_widget.resolve_patch_approval("edit", declined);
         app.chat_widget.dismiss_app_server_request(
             &super::app_server_requests::ResolvedAppServerRequest::FileChangeApproval {
                 thread_id: thread_id.to_string(),
                 id: "edit".into(),
             },
+        );
+        while let Ok(event) = events.try_recv() {
+            Box::pin(app.handle_event(&mut tui, &mut server, event)).await?;
+        }
+        assert_eq!(history_text(&app), pending);
+        app.chat_widget.handle_server_notification(
+            ServerNotification::ItemCompleted(ItemCompletedNotification::new(
+                thread_id.to_string(),
+                "turn".into(),
+                ThreadItemPayload::FileChange {
+                    id: "edit".into(),
+                    changes: vec![],
+                    status: if declined {
+                        PatchApplyStatus::Declined
+                    } else {
+                        PatchApplyStatus::Completed
+                    },
+                },
+                None,
+                0,
+            )),
+            None,
         );
         while let Ok(event) = events.try_recv() {
             Box::pin(app.handle_event(&mut tui, &mut server, event)).await?;
@@ -106,8 +126,7 @@ async fn patch_approval_updates_retained_history_after_other_activity() -> Resul
 }
 
 #[tokio::test]
-async fn approval_status_updates_after_parallel_activity_moves_command_into_history() -> Result<()>
-{
+async fn resolving_approvals_preserves_command_history_after_parallel_activity() -> Result<()> {
     use codex_app_server_protocol::AgentMessageDeltaNotification;
     use codex_app_server_protocol::CommandExecutionSource;
     use codex_app_server_protocol::CommandExecutionStatus;
@@ -208,10 +227,7 @@ async fn approval_status_updates_after_parallel_activity_moves_command_into_hist
                 .join("\n")
         };
         let pending = history_text(&app);
-        assert!(
-            pending.contains("Awaiting approval · f5 to review"),
-            "{pending}"
-        );
+        assert!(!pending.contains("Awaiting approval"), "{pending}");
         assert!(
             pending.find("date").unwrap() < pending.find("Later notice").unwrap(),
             "{pending}"
@@ -219,34 +235,18 @@ async fn approval_status_updates_after_parallel_activity_moves_command_into_hist
         app.handle_draw_pre_render(&mut tui, size)?;
         app.render_chat_widget_frame(&mut tui, size)?;
 
-        app.chat_widget.resolve_exec_approval("first");
-        while let Ok(event) = events.try_recv() {
-            Box::pin(app.handle_event(&mut tui, &mut server, event)).await?;
-        }
-        assert!(history_text(&app).contains("Awaiting approval"));
-        app.chat_widget.dismiss_app_server_request(
-            &super::app_server_requests::ResolvedAppServerRequest::ExecApproval {
-                thread_id: thread_id.to_string(),
-                id: "second".into(),
-            },
-        );
-        while let Ok(event) = events.try_recv() {
-            Box::pin(app.handle_event(&mut tui, &mut server, event)).await?;
-        }
-        assert!(!app.transcript_reflow.has_pending_reflow());
-        let resolved = history_text(&app);
-        assert!(!resolved.contains("Awaiting approval"), "{resolved}");
-        assert!(
-            resolved.find("date").unwrap() < resolved.find("Later notice").unwrap(),
-            "{resolved}"
-        );
-        for cell in &app.transcript_cells {
-            assert!(
-                !cell
-                    .transcript_lines(100)
-                    .iter()
-                    .any(|line| line.to_string().contains("Awaiting approval"))
+        for id in ["first", "second"] {
+            app.chat_widget.dismiss_app_server_request(
+                &super::app_server_requests::ResolvedAppServerRequest::ExecApproval {
+                    thread_id: thread_id.to_string(),
+                    id: id.into(),
+                },
             );
+            while let Ok(event) = events.try_recv() {
+                Box::pin(app.handle_event(&mut tui, &mut server, event)).await?;
+            }
+            assert_eq!(history_text(&app), pending);
+            assert!(!app.transcript_reflow.has_pending_reflow());
         }
         app.handle_draw_pre_render(&mut tui, size)?;
         app.render_chat_widget_frame(&mut tui, size)?;

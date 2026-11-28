@@ -6,26 +6,19 @@ use crate::terminal_hyperlinks::TerminalHyperlink;
 use crate::terminal_hyperlinks::adaptive_wrap_hyperlink_lines;
 use codex_ansi_escape::ansi_escape;
 use codex_utils_path_uri::LegacyAppPathString;
-use std::sync::RwLock;
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::Ordering;
 
 #[cfg(test)]
 #[path = "patches_tests.rs"]
 mod tests;
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum PatchApprovalState {
-    Pending(Option<crate::key_hint::ShortcutHint>),
-    #[default]
-    Resolved,
-    Declined,
-}
 
 #[derive(Debug)]
 pub(crate) struct PatchHistoryCell {
     activity_id: String,
     changes: HashMap<PathBuf, FileChange>,
     cwd: PathBuf,
-    approval: RwLock<(PatchApprovalState, u16)>,
+    declined: AtomicBool,
 }
 
 impl PatchHistoryCell {
@@ -34,62 +27,22 @@ impl PatchHistoryCell {
         self
     }
 
-    pub(crate) fn update_approval(
-        &self,
-        call_id: Option<&str>,
-        state: PatchApprovalState,
-        visible_rows: u16,
-    ) -> bool {
-        if call_id.is_some_and(|id| self.activity_id != format!("patch:{id}")) {
-            return false;
-        }
-        let mut approval = self.approval.write().expect("patch approval lock poisoned");
-        let (previous_state, _) = *approval;
-        if (call_id.is_none() && !matches!(previous_state, PatchApprovalState::Pending(_)))
-            || (state == PatchApprovalState::Resolved
-                && previous_state == PatchApprovalState::Declined)
-            || previous_state == state
-        {
-            return false;
-        }
-        *approval = (state, visible_rows);
-        true
-    }
-
-    pub(crate) fn set_approval_visible_rows(&self, visible_rows: u16) {
-        let mut approval = self.approval.write().expect("patch approval lock poisoned");
-        let (_, rows) = &mut *approval;
-        *rows = visible_rows;
+    pub(crate) fn mark_declined(&self, activity_id: &str) -> bool {
+        self.activity_id == activity_id && !self.declined.swap(true, Ordering::Relaxed)
     }
 
     fn diff_summary(&self, width: u16, preview_lines: Option<usize>) -> Vec<HyperlinkLine> {
-        let (state, visible_rows) = *self.approval.read().expect("patch approval lock poisoned");
-        let (header, footer) = match state {
-            PatchApprovalState::Pending(key) => {
-                let notice: Line<'static> =
-                    format!("⚠ {}", crate::ui_consts::pending_approval_title(key))
-                        .red()
-                        .bold()
-                        .into();
-                (Some(notice.clone()), Some(notice))
-            }
-            PatchApprovalState::Declined => (Some("✘ Edit declined".red().bold().into()), None),
-            PatchApprovalState::Resolved => (None, None),
-        };
-        let mut lines = crate::diff_render::create_diff_summary_with_header(
+        let header = self
+            .declined
+            .load(Ordering::Relaxed)
+            .then(|| "✘ Edit declined".red().bold().into());
+        crate::diff_render::create_diff_summary_with_header(
             &self.changes,
             &self.cwd,
             usize::from(width),
             preview_lines,
             header,
-        );
-        if footer.is_some()
-            && HyperlinkParagraph::new(&lines, Style::default()).line_count(width)
-                > usize::from(visible_rows)
-        {
-            lines.extend(footer.map(HyperlinkLine::from));
-        }
-        lines
+        )
     }
 }
 
@@ -99,11 +52,10 @@ impl HistoryCell for PatchHistoryCell {
     }
 
     fn tool_call_labels(&self) -> Vec<String> {
-        let (state, _) = *self.approval.read().expect("patch approval lock poisoned");
-        let verb = match state {
-            PatchApprovalState::Pending(_) => "Awaiting approval to edit",
-            PatchApprovalState::Declined => "Declined edits to",
-            PatchApprovalState::Resolved => "Edited",
+        let verb = if self.declined.load(Ordering::Relaxed) {
+            "Declined edits to"
+        } else {
+            "Edited"
         };
         let mut paths = self.changes.keys();
         let label = match (paths.next(), paths.next()) {
@@ -153,7 +105,7 @@ pub(crate) fn new_patch_event(
         activity_id: format!("patch:{}", uuid::Uuid::new_v4()),
         changes,
         cwd: cwd.to_path_buf(),
-        approval: RwLock::default(),
+        declined: AtomicBool::new(false),
     }
 }
 

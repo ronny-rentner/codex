@@ -11,7 +11,7 @@ use serde::Serialize;
 pub struct TuiEffects {
     /// Animate the composer starfield.
     pub starfield: bool,
-    /// Shimmer status and loading text.
+    /// Shimmer status and loading text and pulse activity dots.
     pub shimmer: bool,
     /// Animate the welcome artwork.
     pub welcome: bool,
@@ -27,7 +27,7 @@ impl Default for TuiEffects {
     fn default() -> Self {
         Self {
             starfield: true,
-            shimmer: true,
+            shimmer: false,
             welcome: true,
             effort: true,
             progress: true,

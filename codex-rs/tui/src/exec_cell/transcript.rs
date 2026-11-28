@@ -24,11 +24,6 @@ impl ExecCell {
             if i > 0 {
                 lines.push("".into());
             }
-            if self.awaiting_approval(&call.call_id) {
-                lines.push(
-                    Line::from(format!("⚠ {}", self.pending_approval_title()).red().bold()).into(),
-                );
-            }
             let script = strip_bash_lc_and_escape(&call.command);
             let highlighted_script = highlight_bash_to_lines(&script);
             let cmd_display = adaptive_wrap_hyperlink_lines(

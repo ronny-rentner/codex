@@ -44,6 +44,10 @@ impl From<&Config> for LocalSettings {
 }
 
 impl LocalSettings {
+    pub(crate) fn animate_activity_dots(&self) -> bool {
+        self.tui.animations && self.tui.effects.progress && self.tui.effects.shimmer
+    }
+
     pub(crate) fn workspace_enabled(&self, config: &Config) -> bool {
         self.transcript_mode.is_owned()
             && config

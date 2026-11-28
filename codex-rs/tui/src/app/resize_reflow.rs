@@ -285,14 +285,6 @@ impl App {
         let visible_rows = screen_size.height.saturating_sub(viewport_height);
         self.transcript_reflow
             .set_visible_history_rows(visible_rows);
-        for cell in &self.transcript_cells {
-            if let Some(patch) = cell
-                .as_any()
-                .downcast_ref::<history_cell::PatchHistoryCell>()
-            {
-                patch.set_approval_visible_rows(visible_rows);
-            }
-        }
     }
 
     fn clear_terminal_for_resize_replay(&mut self, tui: &mut tui::Tui) -> Result<()> {
