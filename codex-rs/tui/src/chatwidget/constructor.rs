@@ -5,7 +5,9 @@ use super::*;
 impl ChatWidget {
     pub(crate) fn new_with_app_event(common: ChatWidgetInit) -> Self {
         let mut widget = Self::new_with_op_target(common, CodexOpTarget::AppEvent);
-        widget.bottom_pane.enable_agents_navigation();
+        if widget.config.features.enabled(Feature::CommandCenter) {
+            widget.bottom_pane.enable_agents_navigation();
+        }
         widget
     }
 
@@ -256,6 +258,7 @@ impl ChatWidget {
             #[cfg(test)]
             pet_image_support_override: None,
             thread_id: None,
+            model_websocket_enabled: None,
             thread_name: None,
             thread_rename_block_message: None,
             active_side_conversation: false,
@@ -331,6 +334,9 @@ impl ChatWidget {
             test_codex_home: None,
         };
 
+        widget
+            .bottom_pane
+            .set_approval_prompt_mode(widget.local_settings.tui.approval_prompt_mode);
         widget.bottom_pane.set_picker_usage_home(
             widget.local_settings.codex_home.as_path(),
             widget.local_settings.history.persistence,

@@ -29,6 +29,7 @@ enum Kind {
     Ide,
     Context,
     Warning,
+    Approval,
 }
 
 use Kind::*;
@@ -147,9 +148,11 @@ impl Hints {
             (Shortcuts, None),
             (Plan, Some(1)),
             (Warning, Some(1)),
+            (Approval, Some(1)),
             (Ide, Some(1)),
             (Action, Some(1)),
             (Warning, Some(2)),
+            (Approval, Some(2)),
             (Agents, None),
         ] {
             if p[kind.row(two)].width() <= width {
@@ -180,7 +183,7 @@ impl Hints {
             }
         }
         for kind in [
-            Action, Side, Shell, Vim, Plan, Interrupt, Goal, Ide, Warning, Context, SideNav,
+            Approval, Action, Side, Shell, Vim, Plan, Interrupt, Goal, Ide, Warning, Context, SideNav,
             AgentName, Agents, Shortcuts,
         ] {
             if !overflow[kind.row(two)] {
@@ -196,15 +199,16 @@ impl Hints {
         self.placement(two)
     }
 
-    pub(super) fn render(mut self, area: Rect, buf: &mut Buffer) -> Option<Rect> {
+    pub(super) fn render(mut self, area: Rect, buf: &mut Buffer) -> (Option<Rect>, Option<Rect>) {
         if area.is_empty() {
-            return None;
+            return (None, None);
         }
         let two = area.height > 1;
         let rows = self.fit(usize::from(area.width), two);
         self.labels.sort_by_key(|label| label.kind);
         let mut cursors = rows.map(|row| [area.x, area.right() - row.right as u16]);
         let mut warning = None;
+        let mut approval = None;
         for label in self.labels {
             let Some((cells, line)) = label.selected.map(|i| &label.forms[i]) else {
                 continue;
@@ -221,6 +225,9 @@ impl Hints {
             if label.kind == Warning {
                 warning = Some(rect);
             }
+            if label.kind == Approval {
+                approval = Some(rect);
+            }
             *x += *cells as u16;
             let end = if label.kind.left() {
                 area.x + rows[row].left as u16
@@ -232,7 +239,7 @@ impl Hints {
                 *x += 3;
             }
         }
-        warning
+        (warning, approval)
     }
 }
 
@@ -248,7 +255,103 @@ pub(super) fn hint_area(area: Rect) -> Rect {
     area
 }
 
+pub(super) fn before_notice(mut area: Rect, notice: Option<Rect>) -> Rect {
+    if let Some(notice) = notice {
+        area.width = area
+            .width
+            .min(notice.x.saturating_sub(area.x).saturating_sub(2));
+    }
+    area
+}
+
+pub(super) fn notice_layout(
+    hint_area: Rect,
+    options: ComposerRenderOptions<'_>,
+    label: impl FnOnce(u16) -> Option<Line<'static>>,
+) -> Option<(Rect, Line<'static>)> {
+    if hint_area.is_empty() {
+        return None;
+    }
+    let available = hint_area.width.saturating_sub(1);
+    let mut budget = (available / 2).max(14).min(available);
+    if let Some(footer) = options.footer {
+        let hint_width = footer.text.width().min(usize::from(available)) as u16;
+        budget = budget.min(available.saturating_sub(hint_width.saturating_add(2)));
+    }
+    let line = label(budget)?;
+    let width = line.width() as u16;
+    Some((
+        Rect::new(
+            hint_area.right().saturating_sub(width + 1),
+            hint_area.bottom() - 1,
+            width,
+            1,
+        ),
+        line,
+    ))
+}
+
 impl ChatComposer {
+    pub(super) fn show_passive_notice(&self, options: ComposerRenderOptions<'_>) -> bool {
+        !options.footer.is_some_and(|footer| footer.is_interactive)
+            && matches!(self.popups.active, ActivePopup::None)
+            && matches!(
+                self.footer_mode(),
+                FooterMode::ComposerEmpty | FooterMode::ComposerHasDraft
+            )
+            && self.footer.hint_override.is_none()
+            && !self.footer.flash_visible()
+            && self.history_search.is_none()
+            && self.draft.textarea.vim_query().is_none()
+            && !self.quit_shortcut_hint_visible()
+    }
+
+    pub(crate) fn approval_notice_contains(&self, position: ratatui::layout::Position) -> bool {
+        self.footer
+            .approval_notice_area
+            .get()
+            .is_some_and(|area| area.contains(position))
+    }
+
+    pub(super) fn show_approval_notice(&self, options: ComposerRenderOptions<'_>) -> bool {
+        options.approval_count > 0 && self.show_passive_notice(options)
+    }
+
+    pub(super) fn approval_labels(&self, count: usize) -> [Line<'static>; 3] {
+        let plural = if count == 1 { "" } else { "s" };
+        let key = self
+            .footer
+            .show_approvals_key
+            .map(ShortcutHint::display_label)
+            .unwrap_or_else(|| "click".into());
+        let label = Span::styled(
+            format!("{count} approval{plural}"),
+            crate::style::warning_notice_style(),
+        );
+        let mut compact = Line::from(vec![label, " · ".into()]).style(secondary_text_style());
+        compact.extend(key_hint::key_label_spans(&key));
+        let mut full = compact.clone();
+        full.push_span(" to review");
+        let mut minimal = Line::from(key_hint::key_label_spans(&key)).style(secondary_text_style());
+        minimal.push_span(format!(" · {count}"));
+        [full, compact, minimal]
+    }
+
+    pub(super) fn approval_notice_layout(
+        &self,
+        hint_area: Rect,
+        options: ComposerRenderOptions<'_>,
+    ) -> Option<(Rect, Line<'static>)> {
+        if !self.show_approval_notice(options) {
+            return None;
+        }
+        notice_layout(hint_area, options, |budget| {
+            self.approval_labels(options.approval_count)
+                .into_iter()
+                .find(|line| line.width() <= usize::from(budget))
+        })
+    }
+
     pub(super) fn passive_hints(&self, options: ComposerRenderOptions<'_>) -> Option<Hints> {
         let mode = self.footer_mode();
         if options.footer.is_some()
@@ -348,12 +451,13 @@ impl ChatComposer {
             }
         }
         let show_warning = self.show_warning_notice(options);
+        let show_approval = self.show_approval_notice(options);
         if !self.footer.status_line_enabled
             && !self.footer.context_window_hidden
             && self.footer.side_conversation_context_label.is_none()
             && !self.is_bang_shell_command()
         {
-            if hints.labels.is_empty() && !show_warning {
+            if hints.labels.is_empty() && !show_warning && !show_approval {
                 // A lone context meter retains its existing inset and narrow-width clipping.
                 return None;
             }
@@ -367,6 +471,9 @@ impl ChatComposer {
         }
         if show_warning {
             hints.add(Warning, self.warning_labels(options.warning_count));
+        }
+        if show_approval {
+            hints.add(Approval, self.approval_labels(options.approval_count));
         }
         Some(hints)
     }

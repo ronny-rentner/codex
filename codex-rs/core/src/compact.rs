@@ -377,7 +377,7 @@ async fn run_compact_task_inner_impl(
                 let retry_after = e.retry_after();
                 sess.notify_stream_error(
                     turn_context.as_ref(),
-                    format!("Reconnecting... {retries}/{max_retries}"),
+                    format!("Reconnecting... (retry round {retries}/{max_retries})"),
                     e,
                 )
                 .await;

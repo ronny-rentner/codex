@@ -136,14 +136,13 @@ fn warning_notice_respects_shortcuts_and_interactive_hints() {
 }
 
 #[test]
-fn warnings_yield_to_queue_controls_and_complete_navigation_hints() {
+fn warnings_share_queue_controls_and_yield_to_complete_navigation_hints() {
     let mut composer = composer();
     composer.set_text_content("queued draft".into(), Vec::new(), Vec::new());
     composer.set_task_running(/*running*/ true);
-    assert_eq!(
-        render(&composer, /*width*/ 32, /*count*/ 4),
-        render(&composer, /*width*/ 32, /*count*/ 0),
-    );
+    let rendered = text(&render(&composer, /*width*/ 32, /*count*/ 4));
+    assert!(rendered.contains("tab to queue"), "{rendered}");
+    assert!(rendered.contains("⚠ 4"), "{rendered}");
     composer.set_task_running(/*running*/ false);
     let footer = TranscriptFooter {
         text: "esc latest".into(),

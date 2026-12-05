@@ -357,7 +357,7 @@ impl ChatWidget {
                 parsed_cmd,
                 source,
                 /*interaction_input*/ None,
-                self.local_settings.tui.animations && self.local_settings.tui.effects.progress,
+                self.local_settings.animate_activity_dots(),
             )));
             self.bump_active_cell_revision();
         }
@@ -484,7 +484,7 @@ impl ChatWidget {
                     parsed,
                     source,
                     /*interaction_input*/ None,
-                    self.local_settings.tui.animations && self.local_settings.tui.effects.progress,
+                    self.local_settings.animate_activity_dots(),
                 );
                 let completed = cell.complete_call(&id, output, duration);
                 debug_assert!(completed, "new exec cell should contain {id}");

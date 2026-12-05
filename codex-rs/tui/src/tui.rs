@@ -71,6 +71,7 @@ mod input_boundary;
 #[cfg(unix)]
 mod job_control;
 mod link_pointer;
+pub(crate) mod preedit;
 #[cfg(all(test, windows))]
 #[path = "tui/windows_console_tests.rs"]
 mod windows_console_tests;
@@ -343,6 +344,9 @@ fn restore_common(
     handoff: TerminalHandoff,
 ) -> Result<()> {
     let mut first_error = ensure_virtual_terminal_processing().err();
+    if let Err(err) = preedit::set_enabled(false) {
+        first_error.get_or_insert(err);
+    }
 
     let screen_result = match handoff {
         TerminalHandoff::KeepScreen if ALTERNATE_SCREEN.is_active() => {
@@ -566,6 +570,8 @@ pub(crate) fn init() -> Result<InitializedTerminal> {
 
     #[cfg(unix)]
     crate::terminal_palette::set_default_colors_from_startup_probe(startup_probe.default_colors);
+    #[cfg(unix)]
+    preedit::initialize(startup_probe.preedit_forwarding)?;
 
     #[cfg(unix)]
     let cursor_pos = match startup_probe.cursor_position {
@@ -666,6 +672,8 @@ pub enum TuiEvent {
     Key(KeyEvent),
     /// A bracketed paste payload normalized by the app layer before it reaches the composer.
     Paste(String),
+    /// The complete provisional composer input; empty text clears it.
+    Preedit(String),
     /// A terminal mouse event for pointer interactions.
     Mouse(MouseEvent),
     /// A terminal size notification and its reported dimensions.
@@ -991,6 +999,9 @@ impl Tui {
 
     // Drop crossterm EventStream to avoid stdin conflicts with other processes.
     pub fn pause_events(&mut self) {
+        if let Err(err) = preedit::set_enabled(false) {
+            tracing::warn!(%err, "failed to disable preedit forwarding");
+        }
         self.link_hover.mouse = None;
         self.event_broker.pause_events();
     }
@@ -1195,6 +1206,9 @@ impl Tui {
     }
 
     pub(crate) fn input_stream(&self) -> TuiEventStream {
+        if let Err(err) = preedit::set_enabled(false) {
+            tracing::warn!(%err, "failed to disable preedit forwarding for a new input owner");
+        }
         TuiEventStream::new(
             self.event_broker.clone(),
             self.draw_tx.subscribe(),

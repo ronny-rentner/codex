@@ -178,9 +178,12 @@ impl BlockedThreadNotice<'_> {
             .blocked_thread_command_center_key()
             .map(|key| key.display_label());
         let command_center_key = match self.view {
-            BlockedThreadView::ReadOnly(_) => {
+            BlockedThreadView::ReadOnly(_)
+                if self.widget.config.features.enabled(Feature::CommandCenter) =>
+            {
                 Some(left.map_or_else(|| escape.clone(), |left| format!("{left}/{escape}")))
             }
+            BlockedThreadView::ReadOnly(_) => None,
             BlockedThreadView::ProviderError(_) => left,
         };
         if let Some(key) = command_center_key {

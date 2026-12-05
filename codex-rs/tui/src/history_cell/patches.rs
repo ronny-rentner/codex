@@ -6,6 +6,8 @@ use crate::terminal_hyperlinks::TerminalHyperlink;
 use crate::terminal_hyperlinks::adaptive_wrap_hyperlink_lines;
 use codex_ansi_escape::ansi_escape;
 use codex_utils_path_uri::LegacyAppPathString;
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::Ordering;
 
 #[cfg(test)]
 #[path = "patches_tests.rs"]
@@ -16,6 +18,7 @@ pub(crate) struct PatchHistoryCell {
     activity_id: String,
     changes: HashMap<PathBuf, FileChange>,
     cwd: PathBuf,
+    declined: AtomicBool,
 }
 
 impl PatchHistoryCell {
@@ -23,19 +26,46 @@ impl PatchHistoryCell {
         self.activity_id = format!("patch:{id}");
         self
     }
+
+    pub(crate) fn mark_declined(&self, activity_id: &str) -> bool {
+        self.activity_id == activity_id && !self.declined.swap(true, Ordering::Relaxed)
+    }
+
+    fn diff_summary(&self, width: u16, preview_lines: Option<usize>) -> Vec<HyperlinkLine> {
+        let header = self
+            .declined
+            .load(Ordering::Relaxed)
+            .then(|| "✘ Edit declined".red().bold().into());
+        crate::diff_render::create_diff_summary_with_header(
+            &self.changes,
+            &self.cwd,
+            usize::from(width),
+            preview_lines,
+            header,
+        )
+    }
 }
 
 impl HistoryCell for PatchHistoryCell {
+    fn has_stable_transcript_height(&self) -> bool {
+        false
+    }
+
     fn tool_call_labels(&self) -> Vec<String> {
+        let verb = if self.declined.load(Ordering::Relaxed) {
+            "Declined edits to"
+        } else {
+            "Edited"
+        };
         let mut paths = self.changes.keys();
         let label = match (paths.next(), paths.next()) {
             (Some(path), None) => format!(
-                "Edited {}",
+                "{verb} {}",
                 path.file_name()
                     .unwrap_or(path.as_os_str())
                     .to_string_lossy()
             ),
-            _ => "Edited files".into(),
+            _ => format!("{verb} files"),
         };
         vec![label]
     }
@@ -45,12 +75,7 @@ impl HistoryCell for PatchHistoryCell {
     }
 
     fn compact_hyperlink_lines(&self, width: u16) -> Vec<HyperlinkLine> {
-        crate::diff_render::create_diff_preview_with_links(
-            &self.changes,
-            &self.cwd,
-            usize::from(width),
-            super::activity_preview::DETAIL_PREVIEW_LINES,
-        )
+        self.diff_summary(width, Some(super::activity_preview::DETAIL_PREVIEW_LINES))
     }
 
     fn display_lines(&self, width: u16) -> Vec<Line<'static>> {
@@ -58,11 +83,7 @@ impl HistoryCell for PatchHistoryCell {
     }
 
     fn display_hyperlink_lines(&self, width: u16) -> Vec<HyperlinkLine> {
-        crate::diff_render::create_diff_summary_with_links(
-            &self.changes,
-            &self.cwd,
-            usize::from(width),
-        )
+        self.diff_summary(width, /*preview_lines*/ None)
     }
 
     fn transcript_hyperlink_lines(&self, width: u16) -> Vec<HyperlinkLine> {
@@ -70,11 +91,7 @@ impl HistoryCell for PatchHistoryCell {
     }
 
     fn raw_lines(&self) -> Vec<Line<'static>> {
-        plain_lines(create_diff_summary(
-            &self.changes,
-            &self.cwd,
-            RAW_DIFF_SUMMARY_WIDTH,
-        ))
+        plain_lines(self.display_lines(RAW_DIFF_SUMMARY_WIDTH as u16))
     }
 }
 /// Create a new `PendingPatch` cell that lists the file‑level summary of
@@ -88,6 +105,7 @@ pub(crate) fn new_patch_event(
         activity_id: format!("patch:{}", uuid::Uuid::new_v4()),
         changes,
         cwd: cwd.to_path_buf(),
+        declined: AtomicBool::new(false),
     }
 }
 

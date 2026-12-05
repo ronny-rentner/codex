@@ -26,7 +26,7 @@ Conversation
 › draft stays
 
   GPT-5.6-Sol default · /tmp/project
-  tab to queue message
+  tab to queue message                                 ⚠ 1 warning · f2 to view
 
 32 columns, 10 rows, running=true, queued=false
   Run /status for a breakdown.
@@ -38,7 +38,7 @@ Conversation
 › draft stays
 
   GPT-5.6-Sol default · /tmp/pr…
-  tab to queue message
+  tab to queue message ⚠ 1 · f2
 
 18 columns, 10 rows, running=true, queued=false
   a breakdown.
@@ -70,7 +70,7 @@ Conversation row 19
   second line
 
   GPT-5.6-Sol default · /tmp/project
-  tab to queue message
+  tab to queue message                                 ⚠ 1 warning · f2 to view
 
 80 columns, 11 rows, running=true, queued=true
 • Working (0s • esc to interrupt)
@@ -83,7 +83,7 @@ Conversation row 19
   second line
 
   GPT-5.6-Sol default · /tmp/project
-  tab to queue message
+  tab to queue message                                 ⚠ 1 warning · f2 to view
 
 80 columns, 6 rows, running=true, queued=false
 • Working (0s • esc to interrupt)
@@ -91,4 +91,4 @@ Conversation row 19
 › draft stays
 
   GPT-5.6-Sol default · /tmp/project
-  tab to queue message
+  tab to queue message                                 ⚠ 1 warning · f2 to view

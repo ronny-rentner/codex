@@ -818,7 +818,8 @@ async fn run_onboarding_screen_inner(
                         | TuiEvent::Resume
                         | TuiEvent::Resize(_)
                         | TuiEvent::FocusGained
-                        | TuiEvent::FocusLost => {
+                        | TuiEvent::FocusLost
+                        | TuiEvent::Preedit(_) => {
                             if let Some((id, result)) = tui.clipboard.poll().cloned()
                                 && let Some((pending_id, login_id)) = &pending_copy
                                 && id == *pending_id

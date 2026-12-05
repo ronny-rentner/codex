@@ -41,6 +41,7 @@ from .v2_all import McpServerStatusUpdatedNotification
 from .v2_all import McpToolCallProgressNotification
 from .v2_all import ModelReroutedNotification
 from .v2_all import ModelSafetyBufferingUpdatedNotification
+from .v2_all import ModelTransportNotification
 from .v2_all import ModelVerificationNotification
 from .v2_all import PlanDeltaNotification
 from .v2_all import ProcessExitedNotification
@@ -128,6 +129,7 @@ KnownNotificationPayload: TypeAlias = (
     | McpToolCallProgressNotification
     | ModelReroutedNotification
     | ModelSafetyBufferingUpdatedNotification
+    | ModelTransportNotification
     | ModelVerificationNotification
     | PlanDeltaNotification
     | ProcessExitedNotification
@@ -219,6 +221,7 @@ NOTIFICATION_MODELS: dict[str, type[KnownNotificationPayload]] = {
     "mcpServer/startupStatus/updated": McpServerStatusUpdatedNotification,
     "model/rerouted": ModelReroutedNotification,
     "model/safetyBuffering/updated": ModelSafetyBufferingUpdatedNotification,
+    "model/transport": ModelTransportNotification,
     "model/verification": ModelVerificationNotification,
     "modelProvider/authRecoveryCompleted": AuthRecoveryNotification,
     "modelProvider/authRecoveryStarted": AuthRecoveryNotification,

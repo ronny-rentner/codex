@@ -2,6 +2,33 @@ use super::*;
 use pretty_assertions::assert_eq;
 
 #[test]
+fn patch_previews_show_the_edit_and_its_outcome_in_every_transcript_view() {
+    let patch = new_patch_event(
+        HashMap::from([(
+            PathBuf::from("sample.txt"),
+            FileChange::Add {
+                content: "new content\n".repeat(80),
+            },
+        )]),
+        Path::new("."),
+    )
+    .with_activity_id("edit".into());
+    assert!(patch.mark_declined("patch:edit"));
+    for lines in [
+        patch.display_lines(80),
+        visible_lines(patch.compact_hyperlink_lines(80)),
+        visible_lines(patch.transcript_hyperlink_lines(80)),
+        patch.raw_lines(),
+    ] {
+        let text = Text::from(lines).to_string();
+        assert!(text.contains("Edit declined"), "{text}");
+        assert!(text.contains("sample.txt"), "{text}");
+        assert!(text.contains("new content"), "{text}");
+        assert!(!text.contains("Awaiting approval"), "{text}");
+    }
+}
+
+#[test]
 fn compact_patches_retain_full_changes_and_failure_details() {
     let patch = new_patch_event(
         HashMap::from([

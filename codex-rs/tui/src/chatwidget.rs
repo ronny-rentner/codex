@@ -702,6 +702,7 @@ pub(crate) struct ChatWidget {
     #[cfg(test)]
     pet_image_support_override: Option<crate::pets::PetImageSupport>,
     thread_id: Option<ThreadId>,
+    model_websocket_enabled: Option<bool>,
     thread_name: Option<String>,
     thread_rename_block_message: Option<String>,
     active_side_conversation: bool,
@@ -1671,7 +1672,7 @@ impl ChatWidget {
         self.flush_answer_stream_with_separator();
         self.flush_active_cell();
         self.transcript.active_cell = Some(Box::new(history_cell::new_mcp_inventory_loading(
-            self.local_settings.tui.animations && self.local_settings.tui.effects.progress,
+            self.local_settings.animate_activity_dots(),
         )));
         self.bump_active_cell_revision();
         self.request_redraw();

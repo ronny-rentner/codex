@@ -31,6 +31,7 @@ use std::sync::Arc;
 use std::sync::Mutex as StdMutex;
 use std::sync::OnceLock;
 use std::sync::atomic::AtomicBool;
+use std::sync::atomic::AtomicU64;
 use std::sync::atomic::Ordering;
 
 mod response_delivery;
@@ -100,6 +101,7 @@ use codex_protocol::protocol::AuthRecoveryEvent;
 use codex_protocol::protocol::Event as ProtocolEvent;
 use codex_protocol::protocol::EventMsg;
 use codex_protocol::protocol::InternalSessionSource;
+use codex_protocol::protocol::ModelTransportEvent;
 use codex_protocol::protocol::SessionSource;
 use codex_protocol::protocol::SubAgentSource;
 use codex_protocol::protocol::W3cTraceContext;
@@ -228,6 +230,8 @@ struct ModelClientState {
     include_attestation: bool,
     attestation_provider: Option<Arc<dyn AttestationProvider>>,
     disable_websockets: AtomicBool,
+    websocket_connection_attempts: AtomicU64,
+    websocket_connection_failures: AtomicU64,
     agent_identity_session_fallback: AgentIdentitySessionFallback,
     cached_websocket_session: StdMutex<WebsocketSession>,
     /// Last full tool list used for sampling, retained across turns and connection resets.
@@ -709,6 +713,8 @@ impl ModelClient {
                 include_attestation,
                 attestation_provider,
                 disable_websockets: AtomicBool::new(false),
+                websocket_connection_attempts: AtomicU64::new(0),
+                websocket_connection_failures: AtomicU64::new(0),
                 agent_identity_session_fallback: AgentIdentitySessionFallback::default(),
                 cached_websocket_session: StdMutex::new(WebsocketSession::default()),
                 last_inference_tools: StdMutex::new(None),
@@ -844,6 +850,16 @@ impl ModelClient {
             websocket_session.reset(Some("other"));
             websocket_session.auth_owner = auth_owner;
         }
+        if let Some(sender) = &self.event_sender
+            && let Err(error) = sender.try_send(ProtocolEvent {
+                id: String::new(),
+                msg: EventMsg::ModelTransport(ModelTransportEvent {
+                    websocket_enabled: self.responses_websocket_enabled(),
+                }),
+            })
+        {
+            warn!(%error, "failed to report model transport");
+        }
         ModelClientSession {
             client: self.clone(),
             websocket_session,
@@ -894,6 +910,16 @@ impl ModelClient {
                     ("http_status_code", status.as_deref().unwrap_or("none")),
                 ],
             );
+            if let Some(sender) = &self.event_sender
+                && let Err(error) = sender.try_send(ProtocolEvent {
+                    id: String::new(),
+                    msg: EventMsg::ModelTransport(ModelTransportEvent {
+                        websocket_enabled: false,
+                    }),
+                })
+            {
+                warn!(%error, "failed to report HTTP fallback transport");
+            }
         }
 
         self.store_cached_websocket_session(WebsocketSession::default());
@@ -1443,6 +1469,12 @@ impl ModelClient {
         true
     }
 
+    /// Returns (attempted, failed) WebSocket connections for this session.
+    pub(crate) fn websocket_connection_counts(&self) -> (u64, u64) {
+        let failed = self.state.websocket_connection_failures.load(Ordering::SeqCst);
+        (self.state.websocket_connection_attempts.load(Ordering::SeqCst), failed)
+    }
+
     /// Returns auth + provider configuration resolved from the current session auth state.
     ///
     /// This centralizes setup used by both prewarm and normal request paths so they stay in
@@ -1646,6 +1678,7 @@ impl ModelClient {
         );
         let websocket_connect_timeout = self.state.provider.info().websocket_connect_timeout();
         let start = Instant::now();
+        self.state.websocket_connection_attempts.fetch_add(1, Ordering::SeqCst);
         let result = match tokio::time::timeout(
             websocket_connect_timeout,
             ApiWebSocketResponsesClient::new(
@@ -1665,6 +1698,9 @@ impl ModelClient {
             Ok(result) => result,
             Err(_) => Err(ApiError::Transport(TransportError::Timeout)),
         };
+        if result.is_err() {
+            self.state.websocket_connection_failures.fetch_add(1, Ordering::SeqCst);
+        }
         let error_message = result.as_ref().err().map(telemetry_api_error_message);
         let response_debug = result
             .as_ref()

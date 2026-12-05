@@ -1149,6 +1149,16 @@ async fn startup_draft_handoff_protects_delayed_question_until_resolved() -> Res
 
     assert!(!app.chat_widget.has_active_view());
     assert!(app.chat_widget.has_pending_protected_request());
+    for mode in [
+        codex_config::types::ApprovalPromptMode::Auto,
+        codex_config::types::ApprovalPromptMode::WhenInputEmpty,
+        codex_config::types::ApprovalPromptMode::Manual,
+    ] {
+        app.chat_widget.local_settings.tui.approval_prompt_mode = mode;
+        let mut pending = Some(startup_pane.composer_draft_snapshot());
+        app.chat_widget.restore_startup_draft_when_ready(&mut pending);
+        assert!(pending.is_some(), "delayed question must protect the draft in {mode:?}");
+    }
     app.chat_widget.dismiss_app_server_request(
         &crate::app::app_server_requests::ResolvedAppServerRequest::UserInput {
             call_id: "call-1".to_string(),

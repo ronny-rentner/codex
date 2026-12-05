@@ -929,6 +929,19 @@ pub enum BuiltinStatusLine {
     Default,
 }
 
+/// When approval dialogs take focus from the composer.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, JsonSchema, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum ApprovalPromptMode {
+    /// Open automatically after typing has been idle.
+    #[default]
+    Auto,
+    /// Open automatically only when the composer is empty and typing has been idle.
+    WhenInputEmpty,
+    /// Require opening each approval explicitly.
+    Manual,
+}
+
 /// Collection of settings that are specific to the TUI.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default, JsonSchema)]
 #[schemars(deny_unknown_fields)]
@@ -945,6 +958,10 @@ pub struct Tui {
 
     #[serde(default, flatten)]
     pub notification_settings: TuiNotificationSettings,
+
+    /// When approval dialogs open. Defaults to `auto`; pending approvals have a separate footer hint and shortcut.
+    #[serde(default)]
+    pub approval_prompt_mode: ApprovalPromptMode,
 
     /// Enable animations (welcome screen, shimmer effects, spinners).
     /// Defaults to `true`.

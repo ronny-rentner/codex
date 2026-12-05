@@ -8,8 +8,14 @@ use crate::thread_transcript::tools::McpHistory;
 use codex_utils_path_uri::LegacyAppPathString;
 
 impl ChatWidget {
-    pub(super) fn on_patch_apply_begin(&mut self, changes: HashMap<PathBuf, FileChange>) {
-        self.add_to_history(history_cell::new_patch_event(changes, &self.config.cwd));
+    pub(super) fn on_patch_apply_begin(
+        &mut self,
+        id: String,
+        changes: HashMap<PathBuf, FileChange>,
+    ) {
+        self.add_to_history(
+            history_cell::new_patch_event(changes, &self.config.cwd).with_activity_id(id),
+        );
     }
 
     pub(super) fn on_view_image_tool_call(&mut self, id: String, path: LegacyAppPathString) {
@@ -90,7 +96,7 @@ impl ChatWidget {
         self.transcript.active_cell = Some(Box::new(history_cell::new_active_web_search_call(
             call_id,
             String::new(),
-            self.local_settings.tui.animations && self.local_settings.tui.effects.progress,
+            self.local_settings.animate_activity_dots(),
         )));
         self.bump_active_cell_revision();
         self.request_redraw();
@@ -182,13 +188,20 @@ impl ChatWidget {
     }
 
     pub(crate) fn handle_file_change_completed_now(&mut self, item: ThreadItemPayload) {
-        let ThreadItemPayload::FileChange { status, .. } = item else {
+        let ThreadItemPayload::FileChange { id, status, .. } = item else {
             return;
         };
-        // If the patch was successful, just let the "Edited" block stand.
-        // Otherwise, add a failure block.
-        if matches!(status, codex_app_server_protocol::PatchApplyStatus::Failed) {
-            self.add_to_history(history_cell::new_patch_apply_failure(String::new()));
+        match status {
+            codex_app_server_protocol::PatchApplyStatus::Declined => {
+                self.app_event_tx.send(AppEvent::FileChangeDeclined {
+                    thread_id: self.thread_id,
+                    id,
+                });
+            }
+            codex_app_server_protocol::PatchApplyStatus::Failed => {
+                self.add_to_history(history_cell::new_patch_apply_failure(String::new()));
+            }
+            _ => {}
         }
     }
 
@@ -215,7 +228,7 @@ impl ChatWidget {
             let call = history_cell::new_active_mcp_tool_call(
                 id,
                 invocation,
-                self.local_settings.tui.animations && self.local_settings.tui.effects.progress,
+                self.local_settings.animate_activity_dots(),
             );
             self.update_computer_activity(|cell| cell.start(call));
             self.bump_active_cell_revision();
@@ -226,7 +239,7 @@ impl ChatWidget {
         self.transcript.active_cell = Some(Box::new(history_cell::new_active_mcp_tool_call(
             id,
             invocation,
-            self.local_settings.tui.animations && self.local_settings.tui.effects.progress,
+            self.local_settings.animate_activity_dots(),
         )));
         self.bump_active_cell_revision();
         self.request_redraw();
@@ -249,7 +262,7 @@ impl ChatWidget {
             let call = history_cell::new_active_mcp_tool_call(
                 id,
                 invocation,
-                self.local_settings.tui.animations && self.local_settings.tui.effects.progress,
+                self.local_settings.animate_activity_dots(),
             );
             self.update_computer_activity(|cell| cell.complete(call, duration, result));
             self.bump_active_cell_revision();
@@ -269,7 +282,7 @@ impl ChatWidget {
                 let mut cell = history_cell::new_active_mcp_tool_call(
                     id,
                     invocation,
-                    self.local_settings.tui.animations && self.local_settings.tui.effects.progress,
+                    self.local_settings.animate_activity_dots(),
                 );
                 cell.complete(duration, result);
                 self.transcript.active_cell = Some(Box::new(cell));

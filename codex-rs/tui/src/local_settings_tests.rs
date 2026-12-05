@@ -28,6 +28,7 @@ async fn launch_screen_mode_survives_configuration_reload() -> anyhow::Result<()
     initial.tui.auto_recap = true;
     initial.tui.effects.starfield = true;
     initial.tui.disable_paste_burst = Some(false);
+    initial.tui.approval_prompt_mode = codex_config::types::ApprovalPromptMode::Manual;
     initial.tui.show_tooltips = true;
 
     let layers = layers.with_session_config(toml::from_str(
@@ -42,6 +43,7 @@ animations = false
 auto_recap = false
 effects.starfield = false
 disable_paste_burst = true
+approval_prompt_mode = "auto"
 show_tooltips = false
 "#,
     )?)?;
@@ -68,6 +70,7 @@ show_tooltips = false
         expected_reload.tui.auto_recap = local.tui.auto_recap;
         expected_reload.tui.effects.starfield = local.tui.effects.starfield;
         expected_reload.tui.disable_paste_burst = local.tui.disable_paste_burst;
+        expected_reload.tui.approval_prompt_mode = local.tui.approval_prompt_mode;
         expected_reload.tui.show_tooltips = local.tui.show_tooltips;
         assert_eq!(local.reloaded(&layers)?, expected_reload);
 
@@ -125,6 +128,7 @@ async fn local_load_preserves_defaults_and_resolved_overrides() -> anyhow::Resul
             r#"
 [tui]
 animations = false
+approval_prompt_mode = "manual"
 show_tooltips = false
 show_server_version_notice = false
 auto_recap = false

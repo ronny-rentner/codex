@@ -248,6 +248,9 @@ impl KeymapContextSet {
             return self.0 & TRANSCRIPT_SELECT != 0;
         }
         if action.context == KeymapContext::Global {
+            if action.action == "open_approvals" && self.contains(KeymapContext::Approval) {
+                return true;
+            }
             match action.action {
                 "open_agents" if self.0 & MAIN_COMPOSER_FOCUS != 0 => return true,
                 "change_host" => return self.0 & BACKEND_CYCLING != 0,

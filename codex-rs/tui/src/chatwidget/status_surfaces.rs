@@ -31,7 +31,7 @@ pub(super) const TERMINAL_TITLE_SPINNER_FRAMES: [&str; 10] =
     ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
 /// Time between spinner frame advances in the terminal title.
-pub(super) const TERMINAL_TITLE_SPINNER_INTERVAL: Duration = Duration::from_millis(100);
+pub(super) const TERMINAL_TITLE_SPINNER_INTERVAL: Duration = Duration::from_millis(500);
 
 /// Time between action-required blink phases in the terminal title.
 const TERMINAL_TITLE_ACTION_REQUIRED_INTERVAL: Duration = Duration::from_secs(1);
@@ -748,6 +748,9 @@ impl ChatWidget {
             StatusLineItem::Provider => self
                 .thread_id
                 .map(|_| format!("provider: {}", self.config.model_provider_id)),
+            StatusLineItem::Transport => self
+                .model_websocket_enabled
+                .map(|enabled| if enabled { "W" } else { "H" }.to_string()),
             StatusLineItem::CurrentDir => Some(self.workspace_directory_display()),
             StatusLineItem::ProjectRoot => self.status_line_project_root_name(),
             StatusLineItem::Hostname => os_host_name(),
@@ -772,13 +775,13 @@ impl ChatWidget {
             StatusLineItem::Permissions => Some(
                 self.confirmed_permissions
                     .as_deref()
-                    .map(permissions_display)
+                    .map(|permissions| permissions_display(permissions, "Sandbox RO"))
                     .unwrap_or_else(|| "Permissions unknown".into()),
             ),
             StatusLineItem::ApprovalMode => Some(
                 self.confirmed_permissions
                     .as_deref()
-                    .map(ConfirmedPermissions::approval_label)
+                    .map(approval_mode_display)
                     .unwrap_or_else(|| "Approval mode unknown".into()),
             ),
             StatusLineItem::UsedTokens => {
@@ -906,6 +909,7 @@ impl ChatWidget {
             StatusSurfacePreviewItem::Reasoning => StatusLineItem::Reasoning,
             StatusSurfacePreviewItem::Profile => StatusLineItem::Profile,
             StatusSurfacePreviewItem::Provider => StatusLineItem::Provider,
+            StatusSurfacePreviewItem::Transport => StatusLineItem::Transport,
         };
         self.status_line_value_for_item(status_line_item)
     }
@@ -1259,7 +1263,7 @@ fn matches_window_label(window: &RateLimitWindowDisplay, label: &str) -> bool {
         == Some(label)
 }
 
-pub(super) fn permissions_display(permissions: &ConfirmedPermissions) -> String {
+pub(super) fn permissions_display(permissions: &ConfirmedPermissions, read_only_label: &str) -> String {
     if let Some(active) = &permissions.active
         && !active.id.starts_with(':')
     {
@@ -1270,7 +1274,7 @@ pub(super) fn permissions_display(permissions: &ConfirmedPermissions) -> String 
     if let Some(details) = summary.strip_prefix("read-only")
         && !details.contains("(network access enabled)")
     {
-        return "Read Only".to_string();
+        return read_only_label.to_string();
     }
     if let Some(details) = summary.strip_prefix("workspace-write")
         && !details.contains("(network access enabled)")
@@ -1282,6 +1286,20 @@ pub(super) fn permissions_display(permissions: &ConfirmedPermissions) -> String 
     }
 
     "Custom permissions".to_string()
+}
+
+fn approval_mode_display(permissions: &ConfirmedPermissions) -> String {
+    if permissions.policy == codex_app_server_protocol::AskForApproval::OnRequest
+        && permissions.reviewer == ApprovalsReviewer::User
+        && summarize_permission_profile(
+            &permissions.profile,
+            &permissions.cwd,
+            &permissions.roots,
+        ) == "read-only"
+    {
+        return "Ask outside".to_string();
+    }
+    permissions.approval_label()
 }
 
 fn parse_items_with_invalids<T>(ids: impl IntoIterator<Item = String>) -> (Vec<T>, Vec<String>)

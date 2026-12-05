@@ -317,6 +317,9 @@ impl App {
         backend_id: BackendId,
         request_handle: AppServerRequestHandle,
     ) {
+        if !self.config.features.enabled(codex_features::Feature::CommandCenter) {
+            return;
+        }
         if self.reconnect.offline
             && self
                 .app_server_backend_id

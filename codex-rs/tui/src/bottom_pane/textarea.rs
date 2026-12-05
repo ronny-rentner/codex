@@ -19,6 +19,8 @@
 //! Mouse selection and wheel browsing use those same visual rows and keep graphemes and elements
 //! atomic. Wheel browsing leaves the caret in place; moving or editing returns to caret following.
 //! The editing module resolves replacement targets shared by insertion and paste-context inspection.
+//! Preedit is projected into display text only. It shares wrapping, scrolling, and hit testing with
+//! committed text, but mouse positions map back to the draft so the preview cannot be selected.
 
 use crate::key_hint::KeyBindingListExt;
 use crate::key_hint::is_altgr;
@@ -39,6 +41,7 @@ use crossterm::event::KeyModifiers;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::Color;
+use ratatui::style::Modifier;
 use ratatui::style::Style;
 use ratatui::style::Stylize;
 use ratatui::text::Span;
@@ -56,6 +59,7 @@ use unicode_segmentation::UnicodeSegmentation;
 mod editing;
 mod hyperlinks;
 mod mouse;
+mod preedit;
 pub(in crate::bottom_pane) mod register;
 mod single_line;
 mod vim;
@@ -143,6 +147,7 @@ pub(crate) struct TextElementSnapshot {
 /// will appear to restore stale text from the user's perspective.
 #[derive(Debug)]
 pub(crate) struct TextArea {
+    preedit: String,
     prefix_insertion_revision: u64,
     text: String,
     single_line: bool,
@@ -216,6 +221,7 @@ impl TextArea {
     pub fn new() -> Self {
         let defaults = RuntimeKeymap::defaults();
         Self {
+            preedit: String::new(),
             text: String::new(),
             prefix_insertion_revision: 0,
             single_line: false,
@@ -561,6 +567,9 @@ impl TextArea {
     }
 
     pub(super) fn row_count(&self, width: u16) -> usize {
+        if let Some(display) = self.preedit_display() {
+            return display.row_count(width);
+        }
         if self.single_line {
             return 1;
         }
@@ -576,7 +585,7 @@ impl TextArea {
     ///
     /// Returns `None` when the viewport or caret is not visible.
     pub fn cursor_pos_with_state(&self, area: Rect, state: TextAreaState) -> Option<(u16, u16)> {
-        if area.is_empty() {
+        if area.is_empty() || self.has_preedit() {
             return None;
         }
 
@@ -2225,7 +2234,7 @@ impl TextArea {
 
 impl WidgetRef for &TextArea {
     fn render_ref(&self, area: Rect, buf: &mut Buffer) {
-        if self.single_line {
+        if self.single_line || self.has_preedit() {
             StatefulWidgetRef::render_ref(self, area, buf, &mut TextAreaState::default());
             return;
         }
@@ -2245,6 +2254,10 @@ impl StatefulWidgetRef for &TextArea {
     type State = TextAreaState;
 
     fn render_ref(&self, area: Rect, buf: &mut Buffer, state: &mut Self::State) {
+        if self.has_preedit() {
+            self.render_ref_styled_with_highlights(area, buf, state, Style::default(), &[]);
+            return;
+        }
         self.rendered_area.set(area);
         if self.single_line {
             if !area.is_empty() {
@@ -2293,6 +2306,26 @@ impl TextArea {
         highlights: &[(Range<usize>, Style)],
     ) {
         self.rendered_area.set(area);
+        if let Some(display) = self.preedit_display() {
+            let mut highlights: Vec<_> = highlights
+                .iter()
+                .map(|(range, style)| (self.preedit_display_range(range), *style))
+                .collect();
+            if let Some(selection) = self.mouse_selection_range() {
+                highlights.push((
+                    self.preedit_display_range(&selection),
+                    base_style.reversed(),
+                ));
+            }
+            highlights.push((
+                self.cursor_pos..self.cursor_pos + self.preedit.len(),
+                base_style
+                    .remove_modifier(Modifier::DIM | Modifier::REVERSED)
+                    .add_modifier(Modifier::UNDERLINED),
+            ));
+            display.render_ref_styled_with_highlights(area, buf, state, base_style, &highlights);
+            return;
+        }
         let lines = self.wrapped_lines(area.width);
         let visible = self.visible_rows(area, &lines, state);
         self.render_lines(area, buf, &lines, visible, base_style, highlights);

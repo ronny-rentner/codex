@@ -193,6 +193,7 @@ impl App {
             ConfigPreference::Toggle { setting, enabled } => {
                 setting.enabled(&resolved.tui) == enabled
             }
+            ConfigPreference::ApprovalPromptMode(mode) => resolved.tui.approval_prompt_mode == mode,
             ConfigPreference::CopyOnSelect(mode) => resolved.tui.copy_on_select == mode,
             ConfigPreference::MouseScrollSpeed(speed) => {
                 resolved.tui.mouse_scroll_speed == Some(speed)

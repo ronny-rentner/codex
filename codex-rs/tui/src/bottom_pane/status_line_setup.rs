@@ -166,6 +166,8 @@ pub(crate) enum StatusLineItem {
     /// Model provider ID for the active thread.
     #[strum(to_string = "provider", serialize = "model-provider")]
     Provider,
+    /// Active model transport: W for WebSocket, H for HTTP.
+    Transport,
 }
 
 impl serde::Serialize for StatusLineItem {
@@ -186,6 +188,7 @@ impl StatusLineItem {
                 "Config profile selected with --profile (omitted when unset)"
             }
             StatusLineItem::Provider => "Model provider for the active thread",
+            StatusLineItem::Transport => "Model transport: W = WebSocket, H = HTTP",
             StatusLineItem::CurrentDir => "Current working directory",
             StatusLineItem::ProjectRoot => "Project name (omitted when unavailable)",
             StatusLineItem::Hostname => "Current machine hostname (omitted when unavailable)",
@@ -248,6 +251,7 @@ impl StatusLineItem {
             StatusLineItem::Reasoning => StatusSurfacePreviewItem::Reasoning,
             StatusLineItem::Profile => StatusSurfacePreviewItem::Profile,
             StatusLineItem::Provider => StatusSurfacePreviewItem::Provider,
+            StatusLineItem::Transport => StatusSurfacePreviewItem::Transport,
             StatusLineItem::CurrentDir => StatusSurfacePreviewItem::CurrentDir,
             StatusLineItem::ProjectRoot => StatusSurfacePreviewItem::ProjectRoot,
             StatusLineItem::Hostname => StatusSurfacePreviewItem::Hostname,

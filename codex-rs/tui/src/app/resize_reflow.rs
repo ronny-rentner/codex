@@ -285,12 +285,9 @@ impl App {
         let viewport_height = self
             .with_chat_widget_frame(width, |desired_height, _| desired_height)
             .min(screen_size.height);
-        self.transcript_reflow.set_visible_history_rows(
-            screen_size
-                .height
-                .saturating_sub(viewport_height)
-                .max(/*other*/ 1),
-        );
+        let visible_rows = screen_size.height.saturating_sub(viewport_height);
+        self.transcript_reflow
+            .set_visible_history_rows(visible_rows);
     }
 
     /// Finish stream consolidation by repairing any resize work that happened during streaming.

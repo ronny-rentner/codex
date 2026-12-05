@@ -14,6 +14,11 @@ The GitHub Release also contains a [DotSlash](https://dotslash-cli.com/) file fo
 
 ### Build from source
 
+> [!CAUTION]
+> **STOP: [Read the package-selection cache trap](../personal/test-build-cache-trap.md) before choosing local build or test commands. THIS MISTAKE MUST NOT BE REPEATED.**
+>
+> **Selecting fewer packages changes shared dependency features and triggers recompilation. Keeping the same profile and linker does not establish cache reuse.**
+
 ```bash
 # Clone the repository and navigate to the root of the Cargo workspace.
 git clone https://github.com/openai/codex.git
@@ -41,7 +46,9 @@ cargo run --bin codex -- "explain this codebase to me"
 just fmt
 just fix -p <crate-you-touched>
 
-# Run the relevant tests (project-specific is fastest), for example:
+# STOP: Read ../personal/test-build-cache-trap.md before choosing test packages.
+# Package-specific selection does not guarantee less compilation or cache reuse.
+# Example test selection:
 just test -p codex-tui
 # `just test` runs the test suite via nextest:
 just test

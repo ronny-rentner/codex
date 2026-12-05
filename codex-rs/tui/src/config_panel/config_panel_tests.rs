@@ -201,6 +201,48 @@ fn notification_controls_render_dependency_states_and_condition_picker() {
 }
 
 #[test]
+fn approval_prompt_picker_selects_and_saves_each_mode() {
+    use codex_config::types::ApprovalPromptMode;
+
+    assert_eq!(
+        toml::from_str::<Tui>("").unwrap().approval_prompt_mode,
+        ApprovalPromptMode::Auto
+    );
+    assert!(toml::from_str::<Tui>("approval_prompt_mode = \"unknown\"").is_err());
+    for (index, (value, mode)) in [
+        ("auto", ApprovalPromptMode::Auto),
+        ("when_input_empty", ApprovalPromptMode::WhenInputEmpty),
+        ("manual", ApprovalPromptMode::Manual),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let config: Tui = toml::from_str(&format!("approval_prompt_mode = {value:?}")).unwrap();
+        assert_eq!(config.approval_prompt_mode, mode);
+        assert_eq!(
+            toml::from_str::<Tui>(&toml::to_string(&config).unwrap())
+                .unwrap()
+                .approval_prompt_mode,
+            mode
+        );
+        let (tx, mut rx) = unbounded_channel();
+        let keymap = RuntimeKeymap::defaults().list;
+        let mut view = ListSelectionView::new(
+            approval_prompt_mode(&Tui::default(), &keymap),
+            AppEventSender::new(tx),
+            keymap,
+        );
+        for _ in 0..index {
+            view.handle_key_event(KeyCode::Down.into());
+        }
+        view.handle_key_event(KeyCode::Enter.into());
+        assert!(
+            matches!(rx.try_recv(), Ok(AppEvent::SaveConfigPreference(ConfigPreference::ApprovalPromptMode(selected))) if selected == mode)
+        );
+    }
+}
+
+#[test]
 fn search_finds_settings_across_groups_and_preserves_the_selected_group() {
     let (mut panel, mut rx) = panel();
     panel.handle_key_event(KeyEvent::from(KeyCode::Char('/')));

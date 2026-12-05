@@ -9,6 +9,7 @@ use pretty_assertions::assert_eq;
 
 fn snapshot(text: &str) -> ComposerDraftSnapshot {
     ComposerDraftSnapshot {
+        preedit: String::new(),
         vim_normal_mode: false,
         text: text.to_string(),
         shell_mode: None,

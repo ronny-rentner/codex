@@ -77,6 +77,50 @@ async fn agents_navigation_opens_the_command_center_on_every_target() -> Result<
 }
 
 #[tokio::test]
+async fn disabled_command_center_hides_controls_and_cannot_open() -> Result<()> {
+    let (mut app, mut events, _op_rx) = make_test_app_with_channels().await;
+    app.config.features.disable(Feature::CommandCenter)?;
+    let mut tui = crate::tui::test_support::make_test_tui()?;
+    let mut app_server = start_config_write_test_app_server(&app).await?;
+    let init = app.chatwidget_init_for_forked_or_resumed_thread(
+        &mut tui,
+        app.config.clone(),
+        /*initial_user_message*/ None,
+    );
+    app.replace_chat_widget(ChatWidget::new_with_app_event(init));
+    assert!(!render_bottom_popup(&app.chat_widget, /*width*/ 96).contains("for agents"));
+
+    app.handle_tui_event(
+        &mut tui,
+        &mut app_server,
+        TuiEvent::Key(KeyCode::Left.into()),
+    )
+    .await?;
+    while let Ok(event) = events.try_recv() {
+        app.handle_event(&mut tui, &mut app_server, event).await?;
+    }
+    assert!(app.chat_widget.no_modal_or_popup_active());
+
+    for character in "/agents".chars() {
+        app.handle_tui_event(
+            &mut tui,
+            &mut app_server,
+            TuiEvent::Key(KeyCode::Char(character).into()),
+        )
+        .await?;
+    }
+    assert!(
+        !render_bottom_popup(&app.chat_widget, /*width*/ 96)
+            .contains("open the agent command center")
+    );
+    app.handle_event(&mut tui, &mut app_server, AppEvent::OpenAgentsOverview)
+        .await?;
+    assert!(!app.chat_widget.active_view_is(AGENTS_OVERVIEW_VIEW_ID));
+    app_server.shutdown().await?;
+    Ok(())
+}
+
+#[tokio::test]
 async fn externally_archived_thread_keeps_advertised_agents_navigation() -> Result<()> {
     let (mut app, mut events, _ops) = make_test_app_with_channels().await;
     crate::app::test_support::use_modal_agents_overview(&mut app);

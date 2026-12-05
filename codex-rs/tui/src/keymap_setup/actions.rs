@@ -140,6 +140,7 @@ define_keymap_actions! {
         // Keep the new warnings action out of shared-config writes until older strict readers
         // accept it. Its built-in shortcuts remain available.
         focus_activity => "Focus transcript activity groups to expand or collapse their details.",
+        open_approvals => "Show or minimize pending approvals without discarding the composer draft.",
         open_external_editor => "Open the current draft in an external editor.",
         copy => "Copy the last agent response to the clipboard.",
         clear_terminal => "Clear the terminal UI.",

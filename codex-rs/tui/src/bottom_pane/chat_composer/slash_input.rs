@@ -180,6 +180,7 @@ impl<'a> SlashInput<'a> {
     ) -> CommandPopup {
         let mut command_popup = CommandPopup::new(
             CommandPopupFlags {
+                command_center_enabled: self.command_flags.command_center_enabled,
                 disconnected,
                 collaboration_modes_enabled: self.command_flags.collaboration_modes_enabled,
                 connectors_enabled: self.command_flags.connectors_enabled,
@@ -221,6 +222,7 @@ pub(super) fn queued_input_action(
 impl ChatComposer {
     pub(super) fn builtin_command_flags(&self) -> BuiltinCommandFlags {
         BuiltinCommandFlags {
+            command_center_enabled: self.command_center_enabled,
             collaboration_modes_enabled: self.collaboration_modes_enabled,
             connectors_enabled: self.connectors_enabled,
             plugins_command_enabled: self.plugins_command_enabled,
@@ -309,6 +311,9 @@ impl ChatComposer {
                     if selected_command_dispatches_immediately_on_tab(&selected_cmd)
                         && let CommandItem::Builtin(cmd) = &selected_cmd
                     {
+                        if self.has_preedit() {
+                            return (InputResult::None, true);
+                        }
                         self.stage_selected_slash_command_history(&selected_cmd);
                         self.draft.textarea.set_text_clearing_elements("");
                         self.draft.is_bash_mode = false;
@@ -389,6 +394,9 @@ impl ChatComposer {
                 modifiers: KeyModifiers::NONE,
                 ..
             } => {
+                if self.draft.textarea.has_preedit() {
+                    return (InputResult::None, true);
+                }
                 if let Some(sel) = popup.selected_item() {
                     if self.blocks_direct_input && mode == SlashPopupInputMode::Normal {
                         let command_is_allowed = match &sel {

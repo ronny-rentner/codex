@@ -70,7 +70,9 @@ apply_patch/
 coverage/
 
 # personal files
-personal/
+personal/*
+!personal/merge-workflow.md
+!personal/test-build-cache-trap.md
 
 # os
 .DS_Store

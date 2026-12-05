@@ -51,6 +51,7 @@ pub(crate) struct CommandPopup {
 
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct CommandPopupFlags {
+    pub(crate) command_center_enabled: bool,
     pub(crate) disconnected: bool,
     pub(crate) collaboration_modes_enabled: bool,
     pub(crate) connectors_enabled: bool,
@@ -68,6 +69,7 @@ pub(crate) struct CommandPopupFlags {
 impl From<CommandPopupFlags> for BuiltinCommandFlags {
     fn from(value: CommandPopupFlags) -> Self {
         Self {
+            command_center_enabled: value.command_center_enabled,
             collaboration_modes_enabled: value.collaboration_modes_enabled,
             connectors_enabled: value.connectors_enabled,
             plugins_command_enabled: value.plugins_command_enabled,
@@ -720,6 +722,7 @@ mod tests {
     fn plan_command_visible_when_collaboration_modes_enabled() {
         let mut popup = CommandPopup::new(
             CommandPopupFlags {
+                command_center_enabled: false,
                 disconnected: false,
                 collaboration_modes_enabled: true,
                 connectors_enabled: false,

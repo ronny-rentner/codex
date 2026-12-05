@@ -1330,6 +1330,7 @@ impl ChatWidget {
         let allow_elevate_sandbox = false;
 
         BuiltinCommandFlags {
+            command_center_enabled: self.config.features.enabled(Feature::CommandCenter),
             collaboration_modes_enabled: self.collaboration_modes_enabled(),
             connectors_enabled: self.connectors_enabled(),
             plugins_command_enabled: self.config.features.enabled(Feature::Plugins),

@@ -31,6 +31,10 @@ pub(crate) struct LocalSettings {
 }
 
 impl LocalSettings {
+    pub(crate) fn animate_activity_dots(&self) -> bool {
+        self.tui.animations && self.tui.effects.progress && self.tui.effects.shimmer
+    }
+
     pub(crate) fn workspace_enabled(&self, config: &Config) -> bool {
         self.transcript_mode.is_owned()
             && config
@@ -174,6 +178,7 @@ impl LocalSettings {
         settings.tui.auto_recap = self.tui.auto_recap;
         settings.tui.effects.starfield = self.tui.effects.starfield;
         settings.tui.disable_paste_burst = self.tui.disable_paste_burst;
+        settings.tui.approval_prompt_mode = self.tui.approval_prompt_mode;
         settings.tui.show_tooltips = self.tui.show_tooltips;
         Ok(settings)
     }

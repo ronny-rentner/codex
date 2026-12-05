@@ -2110,7 +2110,7 @@ async fn live_app_server_stream_recovery_restores_previous_status_header() {
         ServerNotification::Error(ErrorNotification {
             error: AppServerTurnError {
                 misalignment: None,
-                message: "Reconnecting... 2/5".to_string(),
+                message: "Reconnecting... (retry round 2/5)".to_string(),
                 codex_error_info: Some(CodexErrorInfo::ResponseStreamDisconnected {
                     http_status_code: Some(429),
                 }),
@@ -2126,7 +2126,7 @@ async fn live_app_server_stream_recovery_restores_previous_status_header() {
 
     insta::assert_snapshot!(
         chat.bottom_pane.status_widget().unwrap().header(),
-        @"Server is busy, reconnecting 2/5"
+        @"Server is busy, reconnecting (retry round 2/5)"
     );
 
     chat.handle_server_notification(

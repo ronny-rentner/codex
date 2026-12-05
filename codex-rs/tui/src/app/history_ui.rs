@@ -5,10 +5,49 @@
 //! keep committed cells as the render source and never enqueue terminal-scrollback rows here.
 
 use super::*;
+use crossterm::SynchronizedUpdate;
+use std::io::stdout;
 
 const DESKTOP_THREAD_OPENED_MESSAGE: &str = "Opened this session in the Desktop app.";
 
 impl App {
+    pub(super) fn show_declined_file_change(
+        &mut self,
+        tui: &mut tui::Tui,
+        thread_id: Option<ThreadId>,
+        id: &str,
+    ) -> Result<()> {
+        if thread_id != self.chat_widget.thread_id() {
+            return Ok(());
+        }
+        stdout().sync_update(|_| -> Result<()> {
+            if self.mark_file_change_declined(tui, id)? {
+                let size = tui.terminal.last_known_screen_size;
+                self.handle_draw_pre_render(tui, size)?;
+                self.render_chat_widget_frame(tui, size)?;
+            }
+            Ok(())
+        })?
+    }
+
+    fn mark_file_change_declined(&mut self, tui: &mut tui::Tui, id: &str) -> Result<bool> {
+        let activity_id = format!("patch:{id}");
+        let changed = self.transcript_cells.iter().rev().any(|cell| {
+            cell.as_any()
+                .downcast_ref::<history_cell::PatchHistoryCell>()
+                .is_some_and(|patch| patch.mark_declined(&activity_id))
+        });
+        if !changed {
+            return Ok(false);
+        }
+        if tui.is_owned_screen() {
+            tui.frame_requester().schedule_frame();
+            return Ok(false);
+        }
+        self.schedule_immediate_resize_reflow(tui);
+        Ok(self.overlay.is_none())
+    }
+
     pub(super) fn link_viewed_image(&self, cell: &mut dyn HistoryCell) {
         if let Some(image) = cell
             .as_any_mut()

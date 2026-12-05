@@ -565,7 +565,7 @@ async fn responses_http_overload_respects_retry_limits(
     assert_eq!(error_events, 1);
     let expected_messages = if retry_after.is_some() {
         (1..=stream_max_retries)
-            .map(|retry| format!("Reconnecting... {retry}/{stream_max_retries}"))
+            .map(|retry| format!("Reconnecting... (retry round {retry}/{stream_max_retries})"))
             .collect::<Vec<_>>()
     } else {
         Vec::new()

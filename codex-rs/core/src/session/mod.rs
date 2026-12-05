@@ -6404,20 +6404,28 @@ impl Session {
         Ok(())
     }
 
+    pub(crate) fn stream_error_details(&self, codex_error: &CodexErr) -> String {
+        let (attempted, failed) = self.services.model_client.websocket_connection_counts();
+        if attempted > 0 {
+            format!("WebSocket connections this session: {attempted} attempted, {failed} failed\n{codex_error}")
+        } else {
+            codex_error.to_string()
+        }
+    }
+
     pub(crate) async fn notify_stream_error(
         &self,
         turn_context: &TurnContext,
         message: impl Into<String>,
         codex_error: CodexErr,
     ) {
-        let additional_details = codex_error.to_string();
         let codex_error_info = CodexErrorInfo::ResponseStreamDisconnected {
             http_status_code: codex_error.http_status_code_value(),
         };
         let event = EventMsg::StreamError(StreamErrorEvent {
             message: message.into(),
             codex_error_info: Some(codex_error_info),
-            additional_details: Some(additional_details),
+            additional_details: Some(self.stream_error_details(&codex_error)),
         });
         self.send_event(turn_context, event).await;
     }

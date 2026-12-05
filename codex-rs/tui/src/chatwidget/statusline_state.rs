@@ -224,7 +224,7 @@ enum StatuslineStateFileSystem {
 impl StatuslineStatePermissions {
     fn new(snapshot: &ConfirmedPermissions, profile: &PermissionProfile) -> Self {
         Self {
-            display_name: permissions_display(snapshot),
+            display_name: permissions_display(snapshot, "Read Only"),
             profile_id: snapshot.active.as_ref().map(|active| active.id.clone()),
             enforcement: profile.into(),
         }

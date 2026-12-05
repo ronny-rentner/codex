@@ -4096,7 +4096,7 @@ async fn manual_remote_compact_advice_respects_retry_limit(max_retries: u64) {
     assert_eq!(
         reconnect_messages,
         (1..=max_retries)
-            .map(|retry| format!("Reconnecting... {retry}/{max_retries}"))
+            .map(|retry| format!("Reconnecting... (retry round {retry}/{max_retries})"))
             .collect::<Vec<_>>()
     );
     let models = request_log
@@ -5069,7 +5069,7 @@ async fn manual_compact_non_context_failure_retries_then_emits_task_error() {
     })
     .await;
     assert!(
-        reconnect_message.contains("Reconnecting... 1/1"),
+        reconnect_message.contains("Reconnecting... (retry round 1/1)"),
         "expected reconnect stream error message, got {reconnect_message}"
     );
 

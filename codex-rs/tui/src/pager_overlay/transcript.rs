@@ -266,6 +266,7 @@ impl TranscriptOverlay {
             | TuiEvent::Resize(_)
             | TuiEvent::FocusGained
             | TuiEvent::Resume
+            | TuiEvent::Preedit(_)
             | TuiEvent::FocusLost => None,
         };
         if let Some(action) = action {

@@ -1248,6 +1248,10 @@ async fn run_ratatui_app(
     >,
     startup_draft: startup_draft::StartupDraft,
 ) -> color_eyre::Result<AppExitInfo> {
+    color_eyre::eyre::ensure!(
+        !cli.agents_overview || initial_config.features.enabled(Feature::CommandCenter),
+        "The command center is disabled."
+    );
     // Capture host credentials and project inputs before resume/fork reloads executor config.
     let mut backend_preference_context = app::backend_selection::BackendPreferenceContext::new(
         &initial_config,

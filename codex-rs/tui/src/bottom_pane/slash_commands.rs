@@ -46,6 +46,7 @@ impl SlashCommandItem {
 
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct BuiltinCommandFlags {
+    pub(crate) command_center_enabled: bool,
     pub(crate) collaboration_modes_enabled: bool,
     pub(crate) connectors_enabled: bool,
     pub(crate) plugins_command_enabled: bool,
@@ -63,6 +64,7 @@ pub(crate) struct BuiltinCommandFlags {
 pub(crate) fn builtins_for_input(flags: BuiltinCommandFlags) -> Vec<(&'static str, SlashCommand)> {
     built_in_slash_commands()
         .into_iter()
+        .filter(|(_, cmd)| flags.command_center_enabled || *cmd != SlashCommand::Agents)
         .filter(|(_, cmd)| flags.allow_elevate_sandbox || *cmd != SlashCommand::ElevateSandbox)
         .filter(|(_, cmd)| flags.collaboration_modes_enabled || *cmd != SlashCommand::Plan)
         .filter(|(_, cmd)| flags.connectors_enabled || *cmd != SlashCommand::Apps)
@@ -183,6 +185,7 @@ mod tests {
 
     fn all_enabled_flags() -> BuiltinCommandFlags {
         BuiltinCommandFlags {
+            command_center_enabled: true,
             collaboration_modes_enabled: true,
             connectors_enabled: true,
             plugins_command_enabled: true,

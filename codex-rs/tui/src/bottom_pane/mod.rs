@@ -6,6 +6,8 @@
 //! while input remains routed exclusively to the top of the stack.
 //! Modal insertion, replacement, and dismissal invalidate pending key chords, including when a
 //! deferred prompt appears or an approval queue advances without changing keymap contexts.
+//! Approval dialogs can be minimized without answering. The retained view preserves its selection,
+//! contributes to the pending count, and reopens only on explicit request, even in automatic mode.
 //!
 //! Input routing is layered: `BottomPane` decides which local surface receives a key (view vs
 //! composer), while higher-level intent such as "interrupt" or "quit" is decided by the parent
@@ -84,6 +86,7 @@ mod actionable_banner;
 mod app_link_view;
 mod apply_patch_header;
 mod approval_overlay;
+mod approval_prompt;
 mod async_questions;
 mod config_panel;
 mod empty_state_policy;
@@ -324,6 +327,8 @@ pub(crate) struct BottomPane {
     pub(crate) view_transition_key_guard: Option<crate::activation_key_guard::ActivationKeyGuard>,
     pub(crate) questions: Option<Box<AsyncQuestions>>,
     delayed_approval_requests: VecDeque<DelayedApprovalRequest>,
+    minimized_approval_view: Option<Box<dyn BottomPaneView>>,
+    approval_prompt_mode: codex_config::types::ApprovalPromptMode,
     delayed_user_input: Option<Box<RequestUserInputOverlay>>,
     last_composer_activity_at: Option<Instant>,
 
@@ -427,6 +432,8 @@ impl BottomPane {
             view_transition_key_guard: None,
             questions: None,
             delayed_approval_requests: VecDeque::new(),
+            minimized_approval_view: None,
+            approval_prompt_mode: Default::default(),
             delayed_user_input: None,
             last_composer_activity_at: None,
             app_event_tx,
@@ -513,7 +520,8 @@ impl BottomPane {
 
     pub(crate) fn agents_navigation_key_available(&self) -> bool {
         let left = KeyEvent::from(KeyCode::Left);
-        self.composer.agents_navigation_key_available()
+        self.composer.command_center_enabled
+            && self.composer.agents_navigation_key_available()
             && !crate::keymap::keymap_action_ids()
                 .filter(|action| {
                     matches!(
@@ -834,6 +842,7 @@ impl BottomPane {
     pub(crate) fn record_composer_activity_at(&mut self, now: Instant) {
         self.last_composer_activity_at = Some(now);
         if self.has_delayed_prompt()
+            && (self.delayed_user_input.is_some() || self.approval_can_open_automatically())
             && let Some(delay) = self.prompt_delay_remaining(now)
         {
             self.request_redraw_in(delay);
@@ -842,6 +851,7 @@ impl BottomPane {
 
     pub(crate) fn clear_delayed_prompts(&mut self) {
         self.delayed_approval_requests.clear();
+        self.minimized_approval_view = None;
         self.delayed_user_input = None;
     }
 
@@ -871,6 +881,9 @@ impl BottomPane {
         // Approvals wait until the user leaves the active view.
         if !self.has_delayed_prompt()
             || (!self.view_stack.is_empty() && self.delayed_user_input.is_none())
+            || (self.delayed_user_input.is_none()
+                && (self.minimized_approval_view.is_some()
+                    || !self.approval_can_open_automatically()))
         {
             return;
         }
@@ -885,24 +898,7 @@ impl BottomPane {
             return;
         }
 
-        // Promote the oldest delayed approval once typing has been idle long enough.
-        // `ApprovalOverlay` advances its internal queue with `pop()`, so drain the
-        // remaining delayed approvals from the back to preserve FIFO display order.
-        let Some(first) = self.delayed_approval_requests.pop_front() else {
-            return;
-        };
-        let mut modal = ApprovalOverlay::new(
-            first.request,
-            self.app_event_tx.clone(),
-            first.features,
-            self.keymap.approval.clone(),
-            self.keymap.list.clone(),
-        );
-        while let Some(delayed) = self.delayed_approval_requests.pop_back() {
-            modal.enqueue_request(delayed.request);
-        }
-        self.pause_status_timer_for_modal();
-        self.push_view(Box::new(modal));
+        self.open_pending_approval();
     }
 
     /// Preserve restricted drafts, allowing recovery commands only for connected unavailable threads.
@@ -1332,6 +1328,33 @@ impl BottomPane {
     /// Returns whether the composer currently accepts interactive draft edits.
     pub(crate) fn composer_input_enabled(&self) -> bool {
         self.composer.input_enabled()
+    }
+
+    pub(crate) fn preedit_input_enabled(&self) -> bool {
+        !self.warnings_active()
+            && !self
+                .questions
+                .as_ref()
+                .is_some_and(|questions| questions.expanded)
+            && self.composer.preedit_input_enabled()
+    }
+
+    pub(crate) fn composer_has_preedit(&self) -> bool {
+        self.composer.has_preedit()
+    }
+
+    pub(crate) fn dismiss_preedit(&mut self) -> bool {
+        if !self.preedit_input_enabled() || !self.composer.has_preedit() {
+            return false;
+        }
+        self.handle_preedit(String::new());
+        true
+    }
+
+    pub(crate) fn handle_preedit(&mut self, text: String) {
+        self.composer.handle_preedit(text);
+        self.record_composer_activity_at(Instant::now());
+        self.request_redraw();
     }
 
     pub(crate) fn composer_pending_pastes(&self) -> Vec<(String, String)> {
@@ -1918,9 +1941,11 @@ impl BottomPane {
     }
 
     pub(crate) fn terminal_title_requires_action(&self) -> bool {
-        self.questions
-            .as_ref()
-            .is_some_and(|q| q.unanswered_count() > 0)
+        self.has_pending_approval()
+            || self
+                .questions
+                .as_ref()
+                .is_some_and(|q| q.unanswered_count() > 0)
             || self
                 .active_view()
                 .is_some_and(bottom_pane_view::BottomPaneView::terminal_title_requires_action)
@@ -1934,6 +1959,11 @@ impl BottomPane {
             .rev()
             .filter(|view| !view.is_complete())
             .find_map(|view| view.program_status_blocked_kind())
+            .or_else(|| {
+                self.minimized_approval_view
+                    .as_ref()
+                    .and_then(|view| view.program_status_blocked_kind())
+            })
             .or_else(|| {
                 self.delayed_user_input
                     .as_ref()
@@ -2159,7 +2189,9 @@ impl BottomPane {
 
     /// Called when the agent requests user approval.
     pub fn push_approval_request(&mut self, request: ApprovalRequest, features: &Features) {
-        let request = if let Some(view) = self.view_stack.last_mut() {
+        let auto = self.minimized_approval_view.is_none()
+            && self.approval_prompt_mode == codex_config::types::ApprovalPromptMode::Auto;
+        let request = if let Some(view) = self.view_stack.last_mut().filter(|_| auto) {
             match view.try_consume_approval_request(request) {
                 Some(request) => request,
                 None => {
@@ -2172,13 +2204,20 @@ impl BottomPane {
         };
 
         let now = Instant::now();
-        if self.has_delayed_prompt() || self.prompt_delay_remaining(now).is_some() {
+        if !auto
+            || self.has_delayed_prompt()
+            || self.prompt_delay_remaining(now).is_some()
+        {
             self.delayed_approval_requests
                 .push_back(DelayedApprovalRequest {
                     request,
                     features: features.clone(),
                 });
-            self.maybe_show_delayed_prompts_at(now);
+            if auto {
+                self.maybe_show_delayed_prompts_at(now);
+            } else {
+                self.request_redraw();
+            }
         } else {
             // No recent composer activity, so show the approval modal immediately.
             let modal = ApprovalOverlay::new(
@@ -2353,6 +2392,18 @@ impl BottomPane {
         self.delayed_approval_requests
             .retain(|delayed| !delayed.request.matches_resolved_request(request));
         let mut delayed_changed = self.delayed_approval_requests.len() != delayed_len;
+        let minimized_changed = self
+            .minimized_approval_view
+            .as_mut()
+            .is_some_and(|view| view.dismiss_app_server_request(request));
+        if self
+            .minimized_approval_view
+            .as_ref()
+            .is_some_and(|view| view.is_complete())
+        {
+            self.minimized_approval_view = None;
+        }
+        delayed_changed |= minimized_changed;
         if let Some(question) = &mut self.delayed_user_input {
             delayed_changed |= question.dismiss_app_server_request(request);
             if question.is_complete() {
@@ -2564,6 +2615,11 @@ impl BottomPane {
         mut options: ComposerRenderOptions<'a>,
         views: &'a [Box<dyn BottomPaneView>],
     ) -> RenderableItem<'a> {
+        options.approval_count = self.delayed_approval_requests.len()
+            + self
+                .minimized_approval_view
+                .as_ref()
+                .map_or(0, |view| view.approval_count());
         if self.warnings_active()
             && let Some(warnings) = &self.warnings_view
         {
@@ -2577,6 +2633,23 @@ impl BottomPane {
         if let Some(view) = views.last() {
             let panel = if view.presentation() == ViewPresentation::Centered {
                 RenderableItem::Owned(Box::new(view_stack::ViewStack(views)))
+            } else if view.approval_count() > 0 {
+                let mut flex = FlexRenderable::new();
+                if let Some(status) = self.status_renderable() {
+                    flex.push(/*flex*/ 0, status);
+                    flex.push(/*flex*/ 0, RenderableItem::Owned("".into()));
+                }
+                flex.push(
+                    /*flex*/ 1,
+                    RenderableItem::Owned(Box::new(
+                        pending_input_preview::PendingInputPreviewContent(
+                            &self.pending_input_preview,
+                            pending_input_preview::PreviewContext::Approval,
+                        ),
+                    )),
+                );
+                flex.push(/*flex*/ 0, RenderableItem::Borrowed(view.as_ref()));
+                RenderableItem::Owned(Box::new(flex))
             } else {
                 RenderableItem::Borrowed(view.as_ref())
             };
@@ -2605,15 +2678,12 @@ impl BottomPane {
             {
                 flex.push(/*flex*/ 0, RenderableItem::Borrowed(banner));
             }
-            if let Some(status) = self.status_widget() {
-                flex.push(
-                    /*flex*/ 0,
-                    RenderableItem::Owned(Box::new(status.with_timer(&self.status_timer))),
-                );
+            let status = self.status_renderable();
+            let has_status = status.is_some();
+            if let Some(status) = status {
+                flex.push(/*flex*/ 0, status);
             }
-            if self.status.is_none()
-                && let Some(message) = &self.hook_status_message
-            {
+            if !has_status && let Some(message) = &self.hook_status_message {
                 flex.push(
                     /*flex*/ 0,
                     RenderableItem::Owned(Box::new(hook_status::HookStatus {
@@ -2624,7 +2694,7 @@ impl BottomPane {
             }
             // Avoid double-surfacing the same summary and avoid adding an extra
             // row while the status line is already visible.
-            if self.status_widget().is_none() && !self.unified_exec_footer.is_empty() {
+            if !has_status && !self.unified_exec_footer.is_empty() {
                 flex.push(
                     /*flex*/ 0,
                     RenderableItem::Borrowed(&self.unified_exec_footer),
@@ -2639,7 +2709,7 @@ impl BottomPane {
                 || !self.pending_input_preview.queued_messages.is_empty()
                 || !self.pending_input_preview.pending_steers.is_empty()
                 || !self.pending_input_preview.rejected_steers.is_empty();
-            let has_status_or_footer = self.status_widget().is_some()
+            let has_status_or_footer = has_status
                 || self.hook_status_message.is_some()
                 || !self.unified_exec_footer.is_empty();
             let has_inline_previews = has_pending_thread_approvals || has_pending_input;
@@ -2665,6 +2735,7 @@ impl BottomPane {
                     RenderableItem::Owned(Box::new(
                         pending_input_preview::PendingInputPreviewContent(
                             &self.pending_input_preview,
+                            pending_input_preview::PreviewContext::Questions,
                         ),
                     ))
                 } else {
@@ -2717,6 +2788,7 @@ impl BottomPane {
                 && options.image_previews.is_none()
                 && options.textarea_right_reserve == 0
                 && options.warning_count == 0
+                && options.approval_count == 0
                 && options.footer.is_none()
                 && !options.separate_status_line
                 && !options.is_dialog_backdrop
@@ -2833,6 +2905,8 @@ impl Renderable for BottomPane {
 mod tests {
     #[path = "actionable_banner_tests.rs"]
     mod actionable_banner_tests;
+    #[path = "approval_prompt_tests.rs"]
+    mod approval_prompt_tests;
     #[path = "picker_hint_tests.rs"]
     mod picker_hint_tests;
 
@@ -3662,7 +3736,7 @@ mod tests {
         // Start a running task so the status indicator is active above the composer.
         pane.set_task_running(/*running*/ true);
 
-        // Push an approval modal (e.g., command approval) which should hide the status view.
+        // Push an approval modal while the task is still running.
         pane.push_approval_request(exec_request(), &features);
 
         // Simulate pressing 'n' (No) on the modal.

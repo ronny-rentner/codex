@@ -125,6 +125,7 @@ impl ChatWidget {
             self.bottom_pane.record_startup_undo(destination);
         }
         self.bottom_pane.set_composer_cursor(cursor);
+        self.bottom_pane.handle_preedit(draft.preedit);
         self.bottom_pane.restore_startup_composer_state(
             draft.last_composer_activity_at,
             draft.startup_local_history,
@@ -155,7 +156,11 @@ impl ChatWidget {
                 .questions
                 .as_ref()
                 .is_some_and(|q| q.expanded)
-            || self.has_pending_protected_request()
+            || self.interrupts.has_pending_prompt()
+            || self.bottom_pane.has_delayed_user_input()
+            || (self.local_settings.tui.approval_prompt_mode
+                == codex_config::types::ApprovalPromptMode::Auto
+                && self.bottom_pane.has_pending_approval())
             || !self.bottom_pane.composer_input_enabled()
         {
             return;

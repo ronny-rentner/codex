@@ -55,7 +55,10 @@ impl ChatWidget {
                 ..
             })
         );
-        if !is_resume_initial_replay && !is_retry_error {
+        if !is_resume_initial_replay
+            && !is_retry_error
+            && !matches!(&notification, ServerNotification::ModelTransport(_))
+        {
             self.restore_retry_status_header_if_present();
         }
         match notification {
@@ -297,6 +300,10 @@ impl ChatWidget {
                 self.refresh_skills_for_current_cwd(/*force_reload*/ true);
             }
             ServerNotification::ModelRerouted(_) => {}
+            ServerNotification::ModelTransport(notification) => {
+                self.model_websocket_enabled = Some(notification.websocket_enabled);
+                self.refresh_status_line();
+            }
             ServerNotification::ModelVerification(notification) => {
                 self.on_app_server_model_verification(&notification.verifications)
             }
@@ -696,8 +703,8 @@ impl ChatWidget {
                 // Buffered notifications were received from this thread's live subscription.
                 self.on_command_execution_started(item, ThreadItemRenderSource::Live)
             }
-            ThreadItemPayload::FileChange { id: _, changes, .. } => {
-                self.on_patch_apply_begin(file_update_changes_to_display(changes));
+            ThreadItemPayload::FileChange { id, changes, .. } => {
+                self.on_patch_apply_begin(id, file_update_changes_to_display(changes));
             }
             item @ ThreadItemPayload::McpToolCall { .. } => self.on_mcp_tool_call_started(item),
             item @ ThreadItemPayload::DynamicToolCall { .. } => self.on_dynamic_tool_item(item),

@@ -277,6 +277,9 @@ mod right_click_paste;
 mod status_line_settings;
 mod statusline_picker;
 pub(crate) use right_click_paste::PasteEnvironment;
+#[cfg(test)]
+#[path = "app/approval_prompt_tests.rs"]
+mod approval_prompt_tests;
 mod pane_motion;
 mod safety_buffering;
 mod safety_recourse;
@@ -897,6 +900,11 @@ impl App {
         app_server: &mut AppServerSession,
         event: TuiEvent,
     ) -> Result<AppRunControl> {
+        if let TuiEvent::Preedit(text) = event {
+            self.cancel_pending_key_chord();
+            self.chat_widget.handle_preedit(text);
+            return Ok(AppRunControl::Continue);
+        }
         if matches!(event, TuiEvent::Draw) && tui::mouse_capture_disabled() {
             self.sidebar_press = None;
             self.chat_widget.end_composer_drag();
@@ -1189,9 +1197,10 @@ impl App {
         }
 
         if self.overlay.is_none()
-            && self
-                .chat_widget
-                .handle_warning_event(&event, &self.transcript_cells)
+            && (self.chat_widget.handle_approval_notice_event(&event)
+                || self
+                    .chat_widget
+                    .handle_warning_event(&event, &self.transcript_cells))
         {
             self.cancel_primed_browsing_for_event(&event);
             return Ok(AppRunControl::Continue);
@@ -1510,7 +1519,7 @@ impl App {
                 TuiEvent::Mouse(mouse) => {
                     self.start_right_click_paste(tui, mouse, ClipboardPasteContext::Composer);
                 }
-                TuiEvent::FocusLost => {}
+                TuiEvent::FocusLost | TuiEvent::Preedit(_) => {}
             }
         }
         if draws_history {

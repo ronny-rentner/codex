@@ -228,7 +228,9 @@ impl App {
                         _ => false,
                     }
             }
-            TuiEvent::Paste(_) | TuiEvent::FocusLost | TuiEvent::Resume => false,
+            TuiEvent::Paste(_) | TuiEvent::Preedit(_) | TuiEvent::FocusLost | TuiEvent::Resume => {
+                false
+            }
         };
         if !keep {
             self.pending_right_click_paste = None;

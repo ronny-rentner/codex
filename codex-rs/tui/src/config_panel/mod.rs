@@ -7,6 +7,7 @@ mod input;
 mod render;
 mod toggle;
 pub(crate) use render::EFFECTS_VIEW_ID;
+pub(crate) use render::approval_prompt_mode;
 pub(crate) use render::copy_on_select;
 pub(crate) use render::effects;
 pub(crate) use render::effects_with_toggle_states;
@@ -69,6 +70,7 @@ pub(crate) enum ConfigEditor {
     CopyOnSelect,
     RightClickPaste,
     NotificationCondition,
+    ApprovalPromptMode,
 }
 
 #[derive(Clone, Copy)]
@@ -199,6 +201,12 @@ impl ConfigEditor {
             Self::NotificationCondition => match tui.notification_settings.condition {
                 NotificationCondition::Unfocused => "Unfocused",
                 NotificationCondition::Always => "Always",
+            }
+            .to_string(),
+            Self::ApprovalPromptMode => match tui.approval_prompt_mode {
+                codex_config::types::ApprovalPromptMode::Auto => "Automatic",
+                codex_config::types::ApprovalPromptMode::WhenInputEmpty => "When input is empty",
+                codex_config::types::ApprovalPromptMode::Manual => "Manual",
             }
             .to_string(),
             Self::Effects | Self::StatusLine | Self::TerminalTitle | Self::Keyboard => {
@@ -413,6 +421,13 @@ fn settings(tui: &Tui, status: ConfigPanelStatus) -> Vec<ConfigSetting> {
             description: "Adjust how far the fullscreen transcript scrolls with the mouse wheel",
             keywords: "wheel scrolling speed multiplier trackpad",
             value: ConfigEditor::MouseScrollSpeed.value(tui, status),
+        },
+        ConfigSetting {
+            section: ConfigSection::Input,
+            label: "Approval prompts",
+            description: "Choose when approval dialogs open and when they wait for you to open them",
+            keywords: "approval permission dialog popup focus typing manual empty",
+            value: ConfigEditor::ApprovalPromptMode.value(tui, status),
         },
         ConfigSetting {
             section: ConfigSection::Sessions,

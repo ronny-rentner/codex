@@ -865,7 +865,7 @@ mod tests {
                 exec_request: prepared_exec_request(
                     SandboxType::None,
                     "sh",
-                    &["-lc", "sleep 30"],
+                    &["-c", "sleep 30"],
                     ExecExpiration::Cancellation(CancellationToken::new()),
                 )
                 .await,

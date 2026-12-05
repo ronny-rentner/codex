@@ -154,6 +154,9 @@ impl App {
     }
 
     pub(super) fn open_agents_overview(&mut self, app_server: &AppServerSession) {
+        if !self.config.features.enabled(Feature::CommandCenter) {
+            return;
+        }
         let dock = self.local_settings.workspace_enabled(&self.config);
         let overview = &mut self.agents_overview;
         overview.refresh_workspace_groups();

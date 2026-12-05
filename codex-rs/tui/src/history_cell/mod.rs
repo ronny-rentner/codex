@@ -14,7 +14,6 @@ mod activity_group;
 pub(crate) use activity_group::ActivityGroup;
 
 use crate::diff_model::FileChange;
-use crate::diff_render::create_diff_summary;
 use crate::exec_cell::CommandOutput;
 use crate::exec_cell::OutputLinesParams;
 use crate::exec_cell::TOOL_CALL_MAX_LINES;

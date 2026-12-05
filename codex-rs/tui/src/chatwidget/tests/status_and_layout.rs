@@ -3247,9 +3247,7 @@ async fn ambient_pet_hides_notification_text_overlay() {
     }
 }
 
-// Snapshot test: status widget + approval modal active together
-// The modal takes precedence visually; this captures the layout with a running
-// task (status indicator active) while an approval request is shown.
+// The running-task status remains visible above the approval dialog.
 #[tokio::test]
 async fn status_widget_and_approval_modal_snapshot() {
     use crate::approval_events::ExecApprovalRequestEvent;
@@ -3444,6 +3442,39 @@ async fn status_line_invalid_items_warn_once() {
         cells.is_empty(),
         "expected invalid status line warning to emit only once"
     );
+}
+
+#[tokio::test]
+async fn transport_status_updates_without_replacing_retry_status() {
+    let (mut chat, _rx, _op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
+    chat.setup_status_line(vec![StatusLineItem::Transport], /*use_theme_colors*/ false);
+    assert_eq!(status_line_text(&chat), None);
+
+    chat.handle_server_notification(
+        ServerNotification::ModelTransport(codex_app_server_protocol::ModelTransportNotification {
+            thread_id: "thread-1".to_string(),
+            websocket_enabled: true,
+        }),
+        /*replay_kind*/ None,
+    );
+    assert_eq!(status_line_text(&chat).as_deref(), Some("W"));
+
+    handle_stream_error(
+        &mut chat,
+        "Reconnecting... 2/5",
+        Some("Connection closed".to_string()),
+    );
+    chat.handle_server_notification(
+        ServerNotification::ModelTransport(codex_app_server_protocol::ModelTransportNotification {
+            thread_id: "thread-1".to_string(),
+            websocket_enabled: false,
+        }),
+        /*replay_kind*/ None,
+    );
+    assert_eq!(status_line_text(&chat).as_deref(), Some("H"));
+    let status = chat.bottom_pane.status_widget().expect("retry status");
+    assert_eq!(status.header(), "Reconnecting... 2/5");
+    assert_eq!(status.details(), Some("Connection closed"));
 }
 
 #[tokio::test]

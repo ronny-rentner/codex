@@ -83,7 +83,24 @@ async fn websocket_fallback_switches_to_http_on_upgrade_required_connect() -> Re
         });
     let test = builder.build(&server).await?;
 
-    test.submit_turn("hello").await?;
+    test.codex
+        .start_or_steer_turn(TurnInputRequest::user_input(vec![UserInput::Text {
+            text: "hello".into(),
+            text_elements: Vec::new(),
+        }]))
+        .await?;
+    let mut websocket_enabled = None;
+    loop {
+        let event = timeout(Duration::from_secs(10), test.codex.next_event())
+            .await??
+            .msg;
+        match event {
+            EventMsg::ModelTransport(event) => websocket_enabled = Some(event.websocket_enabled),
+            EventMsg::TurnComplete(_) => break,
+            _ => {}
+        }
+    }
+    assert_eq!(websocket_enabled, Some(false));
 
     let requests = server.received_requests().await.unwrap_or_default();
     let websocket_attempts = requests
@@ -255,6 +272,7 @@ async fn websocket_fallback_hides_first_websocket_retry_stream_error() -> Result
         .await?;
 
     let mut stream_error_messages = Vec::new();
+    let mut connection_details = Vec::new();
     loop {
         let event = timeout(Duration::from_secs(10), codex.next_event())
             .await
@@ -262,18 +280,30 @@ async fn websocket_fallback_hides_first_websocket_retry_stream_error() -> Result
             .expect("event stream ended unexpectedly")
             .msg;
         match event {
-            EventMsg::StreamError(e) => stream_error_messages.push(e.message),
+            EventMsg::StreamError(e) => {
+                connection_details.push(e.additional_details.expect("retry details").lines().next().expect("connection counts").to_string());
+                stream_error_messages.push(e.message);
+            }
             EventMsg::TurnComplete(_) => break,
             _ => {}
         }
     }
 
     let expected_stream_errors = if cfg!(debug_assertions) {
-        vec!["Reconnecting... 1/2", "Reconnecting... 2/2"]
+        vec!["Reconnecting... (retry round 1/2)", "Reconnecting... (retry round 2/2)"]
     } else {
-        vec!["Reconnecting... 2/2"]
+        vec!["Reconnecting... (retry round 2/2)"]
     };
     assert_eq!(stream_error_messages, expected_stream_errors);
+    let expected_connection_details = if cfg!(debug_assertions) {
+        vec![
+            "WebSocket connections this session: 2 attempted, 2 failed",
+            "WebSocket connections this session: 3 attempted, 3 failed",
+        ]
+    } else {
+        vec!["WebSocket connections this session: 3 attempted, 3 failed"]
+    };
+    assert_eq!(connection_details, expected_connection_details);
     assert_eq!(response_mock.requests().len(), 1);
 
     Ok(())

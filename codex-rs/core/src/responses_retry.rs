@@ -168,7 +168,7 @@ pub(crate) async fn handle_response_stream_error(
             // happening instead of staring at a seemingly frozen screen.
             sess.notify_stream_error(
                 turn_context,
-                format!("Reconnecting... {retry_count}/{max_retries}"),
+                format!("Reconnecting... (retry round {retry_count}/{max_retries})"),
                 err,
             )
             .await;

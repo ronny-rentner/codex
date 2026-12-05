@@ -844,7 +844,7 @@ async fn run_session_picker_event_loop(
                             state.open_pending_transcript_if_ready();
                         }
                     }
-                    TuiEvent::FocusLost | TuiEvent::Mouse(_) => {}
+                    TuiEvent::FocusLost | TuiEvent::Mouse(_) | TuiEvent::Preedit(_) => {}
                 }
             }
             Some(event) = background_events.next() => {

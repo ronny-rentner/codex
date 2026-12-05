@@ -355,6 +355,7 @@ impl From<DiffSummary> for Box<dyn Renderable> {
     }
 }
 
+#[cfg(test)]
 pub(crate) fn create_diff_summary(
     changes: &HashMap<PathBuf, FileChange>,
     cwd: &Path,
@@ -364,23 +365,23 @@ pub(crate) fn create_diff_summary(
 }
 
 /// Render the same diff while retaining logical code lines across display wrapping and gutters.
+#[cfg(test)]
 pub(crate) fn create_diff_summary_with_links(
     changes: &HashMap<PathBuf, FileChange>,
     cwd: &Path,
     wrap_cols: usize,
 ) -> Vec<HyperlinkLine> {
-    let rows = collect_rows(changes);
-    render_changes_block(rows, wrap_cols, cwd, /*preview_lines*/ None)
+    create_diff_summary_with_header(changes, cwd, wrap_cols, None, None)
 }
 
-/// Preserve each file's path and change counts while bounding its preview body.
-pub(crate) fn create_diff_preview_with_links(
+pub(crate) fn create_diff_summary_with_header(
     changes: &HashMap<PathBuf, FileChange>,
     cwd: &Path,
     wrap_cols: usize,
-    preview_lines: usize,
+    preview_lines: Option<usize>,
+    header: Option<RtLine<'static>>,
 ) -> Vec<HyperlinkLine> {
-    render_changes_block(collect_rows(changes), wrap_cols, cwd, Some(preview_lines))
+    render_changes_block(collect_rows(changes), wrap_cols, cwd, preview_lines, header)
 }
 
 // Shared row for per-file presentation
@@ -438,6 +439,7 @@ fn render_changes_block(
     wrap_cols: usize,
     cwd: &Path,
     preview_lines: Option<usize>,
+    header: Option<RtLine<'static>>,
 ) -> Vec<HyperlinkLine> {
     let mut out: Vec<HyperlinkLine> = Vec::new();
 
@@ -455,20 +457,25 @@ fn render_changes_block(
     let total_removed: usize = rows.iter().map(|r| r.removed).sum();
     let file_count = rows.len();
     let noun = if file_count == 1 { "file" } else { "files" };
-    let mut header_spans: Vec<RtSpan<'static>> = vec!["• ".dim()];
+    let has_header = header.is_some();
+    let mut header_spans = header.map_or_else(|| vec!["• ".dim()], |line| line.spans);
     if let [row] = &rows[..] {
         let verb = match row.change {
             FileChange::Add { .. } => "Added",
             FileChange::Delete { .. } => "Deleted",
             _ => "Edited",
         };
-        header_spans.push(verb.bold());
+        if !has_header {
+            header_spans.push(verb.bold());
+        }
         header_spans.push(" ".into());
         header_spans.extend(render_path(row));
         header_spans.push(" ".into());
         header_spans.extend(render_line_count_summary(row.added, row.removed));
     } else {
-        header_spans.push("Edited".bold());
+        if !has_header {
+            header_spans.push("Edited".bold());
+        }
         header_spans.push(format!(" {file_count} {noun} ").into());
         header_spans.extend(render_line_count_summary(total_added, total_removed));
     }

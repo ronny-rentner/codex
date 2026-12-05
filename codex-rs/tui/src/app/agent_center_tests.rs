@@ -41,6 +41,22 @@ pub(super) fn screen(view: &AgentsOverviewView, width: u16, height: u16) -> Stri
 }
 
 #[tokio::test]
+async fn preedit_forwarding_follows_command_center_focus() -> Result<()> {
+    let mut app = make_test_app().await;
+    let mut tui = crate::tui::test_support::make_test_tui()?;
+    assert!(app.preedit_input_enabled());
+
+    let view = app.agents_overview_view(Vec::new(), None);
+    app.agents_overview.workspace.replace_view(view);
+    app.agents_overview.workspace.focus_center();
+    assert!(!app.preedit_input_enabled());
+
+    app.focus_workspace_composer(&mut tui);
+    assert!(app.preedit_input_enabled());
+    Ok(())
+}
+
+#[tokio::test]
 async fn live_center_home_and_end_preserve_selection_across_refreshes() {
     let mut app = make_test_app().await;
     let (tx, mut events) = tokio::sync::mpsc::unbounded_channel();

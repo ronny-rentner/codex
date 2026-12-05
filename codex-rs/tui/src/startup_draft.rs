@@ -519,6 +519,10 @@ impl StartupDraftPump {
     }
 
     fn draw(&mut self, tui: &mut Tui, screen_size: Size) -> io::Result<()> {
+        crate::tui::preedit::set_enabled(
+            self.initial_screen == StartupDraftInitialScreen::Composer
+                && self.bottom_pane.preedit_input_enabled(),
+        )?;
         let flushed = if self.session_action == StartupDraftSessionAction::NewWhileRunning {
             self.bottom_pane.flush_handoff_paste_if_due()
         } else {

@@ -1493,6 +1493,9 @@ See the Codex keymap documentation for supported actions and examples."
             Ok(exit_reason)
         } else {
             loop {
+                if let Err(err) = tui::preedit::set_enabled(app.preedit_input_enabled()) {
+                    break Err(err.into());
+                }
                 let displayed_session = backends.displayed;
                 let displayed_owner = backends.displayed_owner();
                 if let Some(events) = parked_side_completions.remove(&displayed_owner) {

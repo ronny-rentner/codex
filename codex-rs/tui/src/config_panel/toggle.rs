@@ -2,6 +2,7 @@
 
 use crate::legacy_core::config::edit::ConfigEdit;
 use crate::legacy_core::config::edit::session_picker_view_edit;
+use codex_config::types::ApprovalPromptMode;
 use codex_config::types::CopyOnSelect;
 use codex_config::types::NotificationCondition;
 use codex_config::types::Notifications;
@@ -30,6 +31,7 @@ pub(crate) enum ConfigPreference {
         setting: ConfigToggle,
         enabled: bool,
     },
+    ApprovalPromptMode(ApprovalPromptMode),
     CopyOnSelect(CopyOnSelect),
     MouseScrollSpeed(f64),
     NotificationCondition(NotificationCondition),
@@ -42,6 +44,14 @@ impl ConfigPreference {
     pub(crate) fn edit(self) -> ConfigEdit {
         match self {
             Self::Toggle { setting, enabled } => setting.edit(enabled),
+            Self::ApprovalPromptMode(mode) => ConfigEdit::SetPath {
+                segments: vec!["tui".into(), "approval_prompt_mode".into()],
+                value: toml_edit::value(match mode {
+                    ApprovalPromptMode::Auto => "auto",
+                    ApprovalPromptMode::WhenInputEmpty => "when_input_empty",
+                    ApprovalPromptMode::Manual => "manual",
+                }),
+            },
             Self::CopyOnSelect(mode) => ConfigEdit::SetPath {
                 segments: vec!["tui".to_string(), "copy_on_select".to_string()],
                 value: toml_edit::value(match mode {
@@ -81,6 +91,9 @@ impl ConfigPreference {
     pub(crate) fn adopt(self, target: &mut Tui, source: &Tui) {
         match self {
             Self::Toggle { setting, .. } => setting.adopt(target, source),
+            Self::ApprovalPromptMode(_) => {
+                target.approval_prompt_mode = source.approval_prompt_mode
+            }
             Self::CopyOnSelect(_) => target.copy_on_select = source.copy_on_select,
             Self::MouseScrollSpeed(_) => target.mouse_scroll_speed = source.mouse_scroll_speed,
             Self::NotificationCondition(_) => {

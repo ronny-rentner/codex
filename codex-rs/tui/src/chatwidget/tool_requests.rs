@@ -7,6 +7,31 @@ use super::*;
 use codex_app_server_protocol::CommandExecutionApprovalKind;
 
 impl ChatWidget {
+    pub(crate) fn handle_approval_notice_event(&mut self, event: &crate::tui::TuiEvent) -> bool {
+        if let crate::tui::TuiEvent::Mouse(mouse) = event
+            && mouse.kind
+                == crossterm::event::MouseEventKind::Down(crossterm::event::MouseButton::Left)
+            && self
+                .bottom_pane
+                .approval_notice_contains(ratatui::layout::Position::new(mouse.column, mouse.row))
+        {
+            self.toggle_pending_approval();
+            return true;
+        }
+        false
+    }
+
+    pub(crate) fn toggle_pending_approval(&mut self) {
+        if self.bottom_pane.toggle_pending_approval() {
+            *self.rendered_selection.borrow_mut() = Default::default();
+            if self.bottom_pane.no_modal_or_popup_active() {
+                self.on_modal_or_popup_closed();
+            } else {
+                self.empty_state_animation.borrow_mut().pause_clock();
+            }
+        }
+    }
+
     pub(super) fn on_exec_approval_request(&mut self, _id: String, ev: ExecApprovalRequestEvent) {
         self.defer_or_handle(
             ev,

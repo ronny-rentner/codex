@@ -23,6 +23,22 @@ use crate::tui::TuiEvent;
 impl StartupDraftPump {
     pub(super) fn handle_event(&mut self, tui: &mut Tui, event: TuiEvent) -> io::Result<()> {
         let screen_size = tui.screen_size_for_event(&event)?;
+        if let TuiEvent::Preedit(text) = event {
+            self.key_chord_matcher.cancel();
+            self.cancel_submission();
+            self.bottom_pane.handle_preedit(text);
+            return self.draw(tui, screen_size);
+        }
+        if matches!(&event, TuiEvent::Key(key)
+            if key.code == KeyCode::Esc
+                && key.modifiers.is_empty()
+                && key.kind != KeyEventKind::Release)
+            && self.initial_screen == StartupDraftInitialScreen::Composer
+            && self.bottom_pane.dismiss_preedit()
+        {
+            self.key_chord_matcher.cancel();
+            return self.draw(tui, screen_size);
+        }
         if matches!(&event, TuiEvent::Resize(_) | TuiEvent::Resume) {
             self.blossom.get_mut().invalidate_window_size();
         }
@@ -70,7 +86,7 @@ impl StartupDraftPump {
                     }
                     return Ok(());
                 }
-                TuiEvent::FocusLost | TuiEvent::Mouse(_) => {
+                TuiEvent::FocusLost | TuiEvent::Mouse(_) | TuiEvent::Preedit(_) => {
                     self.pending_paste_newline = Some((started_at, newlines));
                     return Ok(());
                 }
@@ -130,6 +146,7 @@ impl StartupDraftPump {
                 {
                     self.bottom_pane.flush_composer_paste_burst();
                     if self.pending_paste_newline.is_none()
+                        && !self.bottom_pane.composer_has_preedit()
                         && !self.bottom_pane.composer_text().trim().is_empty()
                     {
                         self.submission_pending = true;
@@ -181,7 +198,11 @@ impl StartupDraftPump {
                     self.bottom_pane.handle_paste(text);
                 }
             }
-            TuiEvent::Draw | TuiEvent::Resize(_) | TuiEvent::Resume | TuiEvent::FocusGained => {}
+            TuiEvent::Draw
+            | TuiEvent::Resize(_)
+            | TuiEvent::Resume
+            | TuiEvent::FocusGained
+            | TuiEvent::Preedit(_) => {}
             TuiEvent::FocusLost => {
                 self.blossom.borrow_mut().cancel_replay();
                 return Ok(());

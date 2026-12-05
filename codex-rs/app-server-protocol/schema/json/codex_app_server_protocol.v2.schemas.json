@@ -13224,6 +13224,23 @@
       ],
       "type": "object"
     },
+    "ModelTransportNotification": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "properties": {
+        "threadId": {
+          "type": "string"
+        },
+        "websocketEnabled": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "threadId",
+        "websocketEnabled"
+      ],
+      "title": "ModelTransportNotification",
+      "type": "object"
+    },
     "ModelUpgradeInfo": {
       "properties": {
         "migrationMarkdown": {
@@ -19401,6 +19418,26 @@
             "params"
           ],
           "title": "Model/reroutedNotification",
+          "type": "object"
+        },
+        {
+          "properties": {
+            "method": {
+              "enum": [
+                "model/transport"
+              ],
+              "title": "Model/transportNotificationMethod",
+              "type": "string"
+            },
+            "params": {
+              "$ref": "#/definitions/ModelTransportNotification"
+            }
+          },
+          "required": [
+            "method",
+            "params"
+          ],
+          "title": "Model/transportNotification",
           "type": "object"
         },
         {
