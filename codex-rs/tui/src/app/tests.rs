@@ -116,6 +116,8 @@ mod streaming_interleave_e2e;
 mod thread_usage;
 #[path = "tests/transcript_composer.rs"]
 mod transcript_composer;
+#[path = "tests/transcript_scrolling.rs"]
+mod transcript_scrolling;
 #[path = "tests/transcript_selection.rs"]
 mod transcript_selection;
 #[path = "tests/turn_submission.rs"]

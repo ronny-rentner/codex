@@ -38,6 +38,7 @@ use crate::chatwidget::mention_bindings_from_user_inputs;
 use crate::history_cell::SessionInfoCell;
 use crate::history_cell::UserHistoryCell;
 use crate::history_cell::sanitize_user_text;
+use crate::key_hint::KeyBindingListExt;
 use crate::pager_overlay::Overlay;
 use crate::pager_overlay::TranscriptHistoryState;
 use crate::tui;
@@ -446,14 +447,34 @@ impl App {
                         })
                 }
             });
-            // Refresh visible rows before selection captures this live revision.
-            let completed_copy = t.prepare_event(tui, &event);
-            let result = tui.with_shortcut_hud(hud, |tui| t.draw(tui));
+            let scrolling = matches!(&event, TuiEvent::Mouse(mouse) if matches!(
+                mouse.kind,
+                crossterm::event::MouseEventKind::ScrollUp
+                    | crossterm::event::MouseEventKind::ScrollDown
+            )) || matches!(&event, TuiEvent::Key(key) if !t.has_active_interaction()
+                && (self.keymap.pager.scroll_up.is_pressed(*key)
+                    || self.keymap.pager.scroll_down.is_pressed(*key)
+                    || self.keymap.pager.page_up.is_pressed(*key)
+                    || self.keymap.pager.page_down.is_pressed(*key)
+                    || self.keymap.pager.half_page_up.is_pressed(*key)
+                    || self.keymap.pager.half_page_down.is_pressed(*key)
+                    || self.keymap.pager.jump_top.is_pressed(*key)
+                    || self.keymap.pager.jump_bottom.is_pressed(*key)));
+            let result = tui.with_shortcut_hud(hud, |tui| {
+                if scrolling {
+                    t.handle_event(tui, event)
+                } else {
+                    // Refresh visible rows before selection captures this live revision.
+                    let completed_copy = t.prepare_event(tui, &event);
+                    t.draw(tui)?;
+                    t.handle_input(tui, event);
+                    Ok(completed_copy)
+                }
+            });
             if result.is_err() {
                 let _ = tui.set_mouse_capture(tui::MouseCapture::Inherit);
             }
-            result?;
-            t.handle_input(tui, event);
+            let completed_copy = result?;
             let thread_link = t.pending_thread_link.take();
             let close_overlay = t.is_done() || thread_link.is_some();
             let select_mode_closed = was_select_mode && (!t.is_select_mode() || close_overlay);

@@ -210,7 +210,9 @@ impl TranscriptOverlay {
         if matches!(
             event,
             TuiEvent::Draw | TuiEvent::Resize(_) | TuiEvent::FocusGained | TuiEvent::Resume
-        ) || ((self.pending_select_mode || self.pending_highlight.is_some())
+        ) || ((self.content_area.is_empty()
+            || self.pending_select_mode
+            || self.pending_highlight.is_some())
             && (matches!(&event, TuiEvent::Key(key) if key.kind != KeyEventKind::Release)
                 || matches!(&event, TuiEvent::Mouse(mouse) if mouse.kind != MouseEventKind::Moved)))
         {

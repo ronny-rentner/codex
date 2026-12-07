@@ -260,6 +260,7 @@ fn pending_approval_modes_cover_all_approval_kinds_and_remote_dismissal() {
             permissions: Default::default(),
         }),
         ApprovalRequest::McpElicitation(McpElicitationApprovalRequest {
+            has_required_fields: false,
             thread_id,
             thread_label: None,
             server_name: "example".into(),
