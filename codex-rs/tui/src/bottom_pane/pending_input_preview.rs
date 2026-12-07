@@ -21,6 +21,7 @@ use crate::wrapping::adaptive_wrap_lines;
 /// queued user inputs to pop back into the composer. The displayed binding is
 /// configurable via [`set_edit_binding`](Self::set_edit_binding).
 pub(crate) struct PendingInputPreview {
+    pub(super) painted_steer_hint: std::cell::Cell<bool>,
     pub pending_steers: Vec<String>,
     pub rejected_steers: Vec<String>,
     pub queued_messages: Vec<String>,
@@ -42,6 +43,7 @@ const PREVIEW_LINE_LIMIT: usize = 3;
 impl PendingInputPreview {
     pub(crate) fn new() -> Self {
         Self {
+            painted_steer_hint: Default::default(),
             pending_steers: Vec::new(),
             rejected_steers: Vec::new(),
             queued_messages: Vec::new(),
@@ -84,7 +86,7 @@ impl PendingInputPreview {
         ));
     }
 
-    fn as_renderable(&self, width: u16, context: PreviewContext) -> Box<dyn Renderable> {
+    fn layout(&self, width: u16, context: PreviewContext) -> (HyperlinkRows, Option<usize>) {
         let has_questions = matches!(context, PreviewContext::Questions);
         if (self.pending_steers.is_empty()
             && self.rejected_steers.is_empty()
@@ -92,10 +94,11 @@ impl PendingInputPreview {
             && !has_questions)
             || width < 4
         {
-            return Box::new(());
+            return (HyperlinkRows::from(Vec::new()), None);
         }
 
         let mut lines = vec![];
+        let mut hint_height = None;
 
         if !self.pending_steers.is_empty() {
             let mut header = vec!["Messages to be submitted after next tool call".into()];
@@ -107,6 +110,10 @@ impl PendingInputPreview {
                 header.push(" to interrupt and send immediately)".dim());
             }
             Self::push_section_header(&mut lines, width, Line::from(header));
+
+            if !matches!(context, PreviewContext::Approval) {
+                hint_height = self.interrupt_binding.map(|_| lines.len());
+            }
 
             for steer in &self.pending_steers {
                 let wrapped = wrap_preview_lines(
@@ -180,7 +187,14 @@ impl PendingInputPreview {
             lines.push(HyperlinkLine::new(hint));
         }
 
-        Box::new(HyperlinkRows::from(lines))
+        (HyperlinkRows::from(lines), hint_height)
+    }
+
+    fn render_preview(&self, area: Rect, buf: &mut Buffer, context: PreviewContext) {
+        let (rows, hint_height) = self.layout(area.width, context);
+        rows.render(area, buf);
+        self.painted_steer_hint
+            .set(hint_height.is_some_and(|height| height <= usize::from(area.height)));
     }
 }
 
@@ -224,12 +238,12 @@ impl Renderable for PendingInputPreview {
             return;
         }
 
-        self.as_renderable(area.width, PreviewContext::Composer)
-            .render(area, buf);
+        self.render_preview(area, buf, PreviewContext::Composer);
     }
 
     fn desired_height(&self, width: u16) -> u16 {
-        self.as_renderable(width, PreviewContext::Composer)
+        self.layout(width, PreviewContext::Composer)
+            .0
             .desired_height(width)
     }
 }
@@ -242,11 +256,14 @@ pub(super) struct PendingInputPreviewContent<'a>(
 
 impl Renderable for PendingInputPreviewContent<'_> {
     fn render(&self, area: Rect, buf: &mut Buffer) {
-        self.0.as_renderable(area.width, self.1).render(area, buf);
+        self.0.render_preview(area, buf, self.1);
     }
 
     fn desired_height(&self, width: u16) -> u16 {
-        self.0.as_renderable(width, self.1).desired_height(width)
+        self.0
+            .layout(width, self.1)
+            .0
+            .desired_height(width)
     }
 }
 

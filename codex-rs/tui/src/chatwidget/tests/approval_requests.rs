@@ -5,8 +5,8 @@ use super::*;
 use pretty_assertions::assert_eq;
 
 #[tokio::test]
-async fn deferred_exec_approvals_mark_the_command_until_each_request_is_resolved() {
-    for command in ["date", "cat Cargo.toml"] {
+async fn deferred_commands_keep_their_preview_until_execution_completes() {
+    for (command, preview) in [("date", "date"), ("cat Cargo.toml", "Cargo.toml")] {
         let (mut chat, mut rx, _op_rx) = make_chatwidget_manual(None).await;
         chat.thread_id = Some(ThreadId::new());
         chat.bottom_pane
@@ -33,47 +33,26 @@ async fn deferred_exec_approvals_mark_the_command_until_each_request_is_resolved
             handle_exec_approval_request(&mut chat, id, request);
         }
         let cell = chat.transcript.active_cell.as_ref().unwrap();
-        let displayed = cell.display_lines(80);
-        assert!(lines_to_single_string(&displayed).contains("⚠ Awaiting approval"));
-        assert_eq!(
-            displayed[0].spans[0].style.fg,
-            Some(ratatui::style::Color::Red)
-        );
-        let compact = crate::terminal_hyperlinks::visible_lines(cell.compact_hyperlink_lines(80));
-        assert!(lines_to_single_string(&compact).contains("⚠ Awaiting approval"));
-        assert!(lines_to_single_string(&cell.transcript_lines(80)).contains("⚠ Awaiting approval"));
+        for lines in [
+            cell.display_lines(80),
+            crate::terminal_hyperlinks::visible_lines(cell.compact_hyperlink_lines(80)),
+            cell.transcript_lines(80),
+        ] {
+            let text = lines_to_single_string(&lines);
+            assert!(text.contains(preview), "{text}");
+            assert!(!text.contains("Awaiting approval"), "{text}");
+        }
         assert!(!chat.has_active_modal());
 
         chat.toggle_pending_approval();
         chat.toggle_pending_approval();
 
-        chat.resolve_exec_approval("first-approval");
-        assert!(
-            lines_to_single_string(
-                &chat
-                    .transcript
-                    .active_cell
-                    .as_ref()
-                    .unwrap()
-                    .display_lines(80)
-            )
-            .contains("Awaiting approval")
-        );
-        chat.dismiss_app_server_request(&ResolvedAppServerRequest::ExecApproval {
-            thread_id: chat.thread_id.unwrap().to_string(),
-            id: "second-approval".into(),
-        });
-        assert!(
-            !lines_to_single_string(
-                &chat
-                    .transcript
-                    .active_cell
-                    .as_ref()
-                    .unwrap()
-                    .display_lines(80)
-            )
-            .contains("Awaiting approval")
-        );
+        for id in ["first-approval", "second-approval"] {
+            chat.dismiss_app_server_request(&ResolvedAppServerRequest::ExecApproval {
+                thread_id: chat.thread_id.unwrap().to_string(),
+                id: id.into(),
+            });
+        }
 
         end_exec(&mut chat, item, "done", "", 0);
         chat.flush_active_cell();

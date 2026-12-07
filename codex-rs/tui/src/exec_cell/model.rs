@@ -6,21 +6,19 @@
 //! example, an orphan end that should render as a separate history entry).
 //! Transcript-only reasoning stays inside exploration groups so it does not split their
 //! compact display, while the expanded transcript retains its position between commands.
-//! Pending approval IDs identify their command until resolution or command completion.
 
 use std::borrow::Cow;
-use std::collections::HashMap;
-use std::sync::RwLock;
 use std::time::Duration;
 use std::time::Instant;
 
+use super::command_output_line;
 use super::live_output::LiveCommandOutput;
 use crate::history_cell::ActivityGroup;
 use codex_app_server_protocol::CommandExecutionSource as ExecCommandSource;
 use codex_protocol::parse_command::ParsedCommand;
 use itertools::Either;
 
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct CommandOutput {
     pub(crate) exit_code: i32,
     /// The finalized, interleaved stderr and stdout that replaces any streamed preview.
@@ -72,7 +70,7 @@ impl CommandOutput {
     pub(super) fn lines(&self) -> impl DoubleEndedIterator<Item = Cow<'_, str>> {
         match self.live_output.as_ref() {
             Some(output) => Either::Left(output.lines()),
-            None => Either::Right(self.aggregated_output.lines().map(Cow::Borrowed)),
+            None => Either::Right(self.aggregated_output.lines().map(command_output_line)),
         }
     }
 
@@ -80,12 +78,12 @@ impl CommandOutput {
     pub(super) fn transcript_lines(&self) -> impl Iterator<Item = Cow<'_, str>> {
         match self.live_output.as_ref() {
             Some(output) => Either::Left(output.transcript_lines()),
-            None => Either::Right(self.aggregated_output.lines().map(Cow::Borrowed)),
+            None => Either::Right(self.aggregated_output.lines().map(command_output_line)),
         }
     }
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct ExecCall {
     pub(crate) call_id: String,
     pub(crate) command: Vec<String>,
@@ -97,10 +95,9 @@ pub(crate) struct ExecCall {
     pub(crate) interaction_input: Option<String>,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct ExecCell {
     pub(crate) group: ActivityGroup<ExecCall>,
-    pending_approvals: RwLock<HashMap<String, String>>,
     animations_enabled: bool,
 }
 
@@ -108,59 +105,8 @@ impl ExecCell {
     pub(crate) fn new(call: ExecCall, animations_enabled: bool) -> Self {
         Self {
             group: ActivityGroup::new(vec![call]),
-            pending_approvals: RwLock::new(HashMap::new()),
             animations_enabled,
         }
-    }
-
-    pub(crate) fn request_approval(&self, call_id: &str, approval_id: String) -> bool {
-        if !self
-            .group
-            .calls
-            .iter()
-            .any(|call| call.call_id == call_id && call.duration.is_none())
-        {
-            return false;
-        }
-        self.pending_approvals
-            .write()
-            .expect("pending approvals lock poisoned")
-            .insert(approval_id, call_id.to_owned());
-        true
-    }
-
-    pub(crate) fn resolve_approval(&self, approval_id: &str) -> bool {
-        self.pending_approvals
-            .write()
-            .expect("pending approvals lock poisoned")
-            .remove(approval_id)
-            .is_some()
-    }
-
-    pub(crate) fn clear_approvals(&self, call_id: Option<&str>) -> bool {
-        let mut pending = self
-            .pending_approvals
-            .write()
-            .expect("pending approvals lock poisoned");
-        let previous = pending.len();
-        pending.retain(|_, id| call_id.is_some_and(|call_id| id != call_id));
-        previous != pending.len()
-    }
-
-    pub(super) fn awaiting_approval(&self, call_id: &str) -> bool {
-        self.pending_approvals
-            .read()
-            .expect("pending approvals lock poisoned")
-            .values()
-            .any(|id| id == call_id)
-    }
-
-    pub(crate) fn has_pending_approval(&self) -> bool {
-        !self
-            .pending_approvals
-            .read()
-            .expect("pending approvals lock poisoned")
-            .is_empty()
     }
 
     pub(crate) fn add_call(
@@ -231,10 +177,6 @@ impl ExecCell {
         call.output = Some(output);
         call.duration = Some(duration);
         call.start_time = None;
-        self.pending_approvals
-            .get_mut()
-            .expect("pending approvals lock poisoned")
-            .retain(|_, id| id != call_id);
         true
     }
 
@@ -244,12 +186,9 @@ impl ExecCell {
     }
 
     pub(crate) fn mark_failed(&mut self) {
-        self.pending_approvals
-            .get_mut()
-            .expect("pending approvals lock poisoned")
-            .clear();
         for call in self.group.calls.iter_mut() {
-            if call.duration.is_none() {
+            // Unified exec processes survive turn interruption and report their own exit.
+            if call.duration.is_none() && call.source != ExecCommandSource::UnifiedExecStartup {
                 let elapsed = call
                     .start_time
                     .map(|st| st.elapsed())

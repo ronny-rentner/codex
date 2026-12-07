@@ -20,7 +20,7 @@ use super::super::footer::reset_mode_after_activity;
 use super::super::shortcut_overlay;
 use super::super::shortcut_overlay::ShortcutView;
 use super::ActivePopup;
-use super::warning_notice;
+use super::passive_hints::before_notice;
 use crate::bottom_pane::StatusLine;
 use crate::bottom_pane::footer::FooterKeyHints;
 use crate::bottom_pane::footer::FooterProps;
@@ -82,10 +82,13 @@ pub(crate) struct ComposerRenderOptions<'a> {
         Option<&'a std::cell::RefCell<crate::rendered_selection::RenderedSelection>>,
     /// Reserve a shared hint row independently of whether it currently contains a notice.
     pub(crate) composer_gap: Option<&'a crate::bottom_pane::ComposerGap>,
+    pub(crate) stream_interrupt_key: Option<ShortcutHint>,
     pub(crate) working_tip: Option<&'a crate::turn_tip::TurnTip>,
     pub(crate) warning_count: usize,
     pub(crate) approval_count: usize,
     pub(crate) textarea_right_reserve: u16,
+    /// Part of the text reserve that must also stay outside the painted surface.
+    pub(crate) surface_right_reserve: u16,
     /// Fullscreen scales the footer cap with the composer budget. Inline scrollback allows two rows.
     pub(crate) separate_status_line: bool,
     /// A centered dialog owns input while the composer is painted behind it.
@@ -253,6 +256,7 @@ impl super::ChatComposer {
         match &self.popups.active {
             ActivePopup::None => composer,
             ActivePopup::Command(_)
+            | ActivePopup::Argument(_)
             | ActivePopup::File(_)
             | ActivePopup::Skill(_)
             | ActivePopup::MentionV2(_) => None,
@@ -348,8 +352,8 @@ impl super::ChatComposer {
         warning_area: Option<Rect>,
         approval_area: Option<Rect>,
     ) {
-        let hint_area = warning_notice::before_warning(hint_area, warning_area);
-        let hint_area = super::approval_notice::before_approval(hint_area, approval_area);
+        let hint_area = before_notice(hint_area, warning_area);
+        let hint_area = before_notice(hint_area, approval_area);
         if hint_area.is_empty() {
             return;
         }
@@ -421,6 +425,7 @@ pub(super) struct FooterState {
     pub(super) ide_context_active: bool,
     pub(super) status_line_value: Option<StatusLine>,
     pub(super) labeled_status_line: std::cell::RefCell<Option<StatusLine>>,
+    pub(super) status_line_area: std::cell::Cell<Rect>,
     pub(super) status_line_enabled: bool,
     pub(super) side_conversation_context_label: Option<String>,
     pub(super) active_agent_label: Option<String>,

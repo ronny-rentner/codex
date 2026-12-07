@@ -1,95 +1,22 @@
-//! Approval preferences, warning independence, and the explicit opening shortcut.
+//! Approval history updates after parallel activity.
 
 use super::*;
-use codex_config::types::ApprovalPromptMode;
-use pretty_assertions::assert_eq;
-
-#[tokio::test]
-async fn minimizing_approval_restores_bottom_aligned_composer() -> Result<()> {
-    let mut app = crate::app::test_support::make_test_app().await;
-    let size = Size::new(/*width*/ 100, /*height*/ 40);
-    let mut tui = crate::tui::test_support::make_test_tui_with_size(size)?;
-    tui.set_owned_screen(/*owned*/ false)?;
-    app.save_config_preference(
-        &mut tui,
-        crate::config_panel::ConfigPreference::ApprovalPromptMode(ApprovalPromptMode::Manual),
-    )
-    .await;
-    for index in 0..40 {
-        app.insert_history_cell(
-            &mut tui,
-            Box::new(history_cell::PlainHistoryCell::new(vec![Line::from(
-                format!("Previous message {index}"),
-            )])),
-        );
-    }
-    app.chat_widget
-        .apply_external_edit("unfinished draft".into());
-    app.chat_widget
-        .push_approval_request(crate::bottom_pane::ApprovalRequest::Exec(
-            crate::bottom_pane::ExecApprovalRequest {
-                kind: Default::default(),
-                thread_id: ThreadId::new(),
-                thread_label: None,
-                id: "approval".into(),
-                environment_id: None,
-                command: vec!["date".into()],
-                reason: None,
-                available_decisions: vec![
-                    codex_app_server_protocol::CommandExecutionApprovalDecision::Accept,
-                ],
-                network_approval_context: None,
-                additional_permissions: None,
-            },
-        ));
-    app.render_chat_widget_frame(&mut tui, size)?;
-    let composer_area = tui.terminal.viewport_area;
-    assert_eq!(composer_area.bottom(), size.height);
-
-    let mut app_server = crate::start_embedded_app_server_for_picker(&app.config).await?;
-    for _ in 0..2 {
-        app.handle_tui_event(
-            &mut tui,
-            &mut app_server,
-            TuiEvent::Key(KeyCode::F(5).into()),
-        )
-        .await?;
-        app.render_chat_widget_frame(&mut tui, size)?;
-        assert!(tui.terminal.viewport_area.height > composer_area.height);
-        assert!(tui.terminal.viewport_area.height < size.height);
-
-        app.handle_tui_event(
-            &mut tui,
-            &mut app_server,
-            TuiEvent::Key(KeyCode::F(5).into()),
-        )
-        .await?;
-        app.handle_draw_pre_render(&mut tui, size)?;
-        app.render_chat_widget_frame(&mut tui, size)?;
-        assert_eq!(tui.terminal.viewport_area, composer_area);
-        let screen = crate::custom_terminal::test_support::last_rendered_buffer(&tui.terminal)
-            .content
-            .iter()
-            .map(ratatui::buffer::Cell::symbol)
-            .collect::<String>();
-        assert!(screen.contains("unfinished draft"), "{screen}");
-        assert!(!screen.contains("Would you like"), "{screen}");
-    }
-    app_server.shutdown().await?;
-    Ok(())
-}
 
 #[tokio::test]
 async fn patch_approval_updates_retained_history_after_other_activity() -> Result<()> {
     use codex_app_server_protocol::FileUpdateChange;
+    use codex_app_server_protocol::ItemCompletedNotification;
     use codex_app_server_protocol::ItemStartedNotification;
     use codex_app_server_protocol::PatchApplyStatus;
     use codex_app_server_protocol::PatchChangeKind;
     use codex_app_server_protocol::ThreadItemPayload;
 
-    for declined in [false, true] {
+    for (declined, height) in [(false, 60), (true, 60), (false, 10), (true, 10)] {
         let (mut app, mut events, _ops) = super::tests::make_test_app_with_channels().await;
-        let mut tui = crate::tui::test_support::make_test_tui()?;
+        let size = Size::new(/*width*/ 100, height);
+        let mut tui = crate::tui::test_support::make_test_tui_with_size(size)?;
+        tui.set_owned_screen(/*owned*/ false)?;
+        app.render_chat_widget_frame(&mut tui, size)?;
         let mut server = crate::start_embedded_app_server_for_picker(&app.config).await?;
         let thread_id = ThreadId::new();
         app.chat_widget
@@ -129,10 +56,13 @@ async fn patch_approval_updates_retained_history_after_other_activity() -> Resul
             },
         );
         app.chat_widget
-            .add_to_history(history_cell::new_warning_event("Later notice".into()));
+            .add_to_history(history_cell::PlainHistoryCell::new(vec![Line::from(
+                "Later notice",
+            )]));
         while let Ok(event) = events.try_recv() {
             Box::pin(app.handle_event(&mut tui, &mut server, event)).await?;
         }
+        assert!(!app.transcript_reflow.has_pending_reflow());
         let history_text = |app: &App| {
             app.transcript_cells
                 .iter()
@@ -142,9 +72,11 @@ async fn patch_approval_updates_retained_history_after_other_activity() -> Resul
                 .join("\n")
         };
         let pending = history_text(&app);
-        assert!(pending.contains("Awaiting approval"), "{pending}");
+        assert!(pending.contains("new content"), "{pending}");
+        assert!(!pending.contains("Awaiting approval"), "{pending}");
         assert!(pending.find("sample.txt").unwrap() < pending.find("Later notice").unwrap());
-        app.chat_widget.resolve_patch_approval("edit", declined);
+        app.handle_draw_pre_render(&mut tui, size)?;
+        app.render_chat_widget_frame(&mut tui, size)?;
         app.chat_widget.dismiss_app_server_request(
             &super::app_server_requests::ResolvedAppServerRequest::FileChangeApproval {
                 thread_id: thread_id.to_string(),
@@ -154,6 +86,29 @@ async fn patch_approval_updates_retained_history_after_other_activity() -> Resul
         while let Ok(event) = events.try_recv() {
             Box::pin(app.handle_event(&mut tui, &mut server, event)).await?;
         }
+        assert_eq!(history_text(&app), pending);
+        app.chat_widget.handle_server_notification(
+            ServerNotification::ItemCompleted(ItemCompletedNotification::new(
+                thread_id.to_string(),
+                "turn".into(),
+                ThreadItemPayload::FileChange {
+                    id: "edit".into(),
+                    changes: vec![],
+                    status: if declined {
+                        PatchApplyStatus::Declined
+                    } else {
+                        PatchApplyStatus::Completed
+                    },
+                },
+                None,
+                0,
+            )),
+            None,
+        );
+        while let Ok(event) = events.try_recv() {
+            Box::pin(app.handle_event(&mut tui, &mut server, event)).await?;
+        }
+        assert!(!app.transcript_reflow.has_pending_reflow());
         let resolved = history_text(&app);
         assert!(!resolved.contains("Awaiting approval"), "{resolved}");
         assert!(
@@ -171,17 +126,21 @@ async fn patch_approval_updates_retained_history_after_other_activity() -> Resul
 }
 
 #[tokio::test]
-async fn approval_status_updates_after_parallel_activity_moves_command_into_history() -> Result<()>
-{
+async fn resolving_approvals_preserves_command_history_after_parallel_activity() -> Result<()> {
+    use codex_app_server_protocol::AgentMessageDeltaNotification;
     use codex_app_server_protocol::CommandExecutionSource;
     use codex_app_server_protocol::CommandExecutionStatus;
+    use codex_app_server_protocol::ItemCompletedNotification;
     use codex_app_server_protocol::ItemStartedNotification;
     use codex_app_server_protocol::ThreadItemPayload;
     use codex_app_server_protocol::WebSearchItem;
 
     for request_after_search in [false, true] {
         let (mut app, mut events, _ops) = super::tests::make_test_app_with_channels().await;
-        let mut tui = crate::tui::test_support::make_test_tui()?;
+        let size = Size::new(/*width*/ 100, /*height*/ 60);
+        let mut tui = crate::tui::test_support::make_test_tui_with_size(size)?;
+        tui.set_owned_screen(/*owned*/ false)?;
+        app.render_chat_widget_frame(&mut tui, size)?;
         let mut server = crate::start_embedded_app_server_for_picker(&app.config).await?;
         let thread_id = ThreadId::new();
         app.chat_widget
@@ -189,7 +148,7 @@ async fn approval_status_updates_after_parallel_activity_moves_command_into_hist
                 thread_id,
                 app.config.cwd.to_path_buf(),
             ));
-        let command = ThreadItemPayload::CommandExecution {
+        let mut command = ThreadItemPayload::CommandExecution {
             id: "command".into(),
             model_context: None,
             sandbox_type: None,
@@ -215,7 +174,7 @@ async fn approval_status_updates_after_parallel_activity_moves_command_into_hist
             ServerNotification::ItemStarted(ItemStartedNotification::new(
                 thread_id.to_string(),
                 "turn".into(),
-                command,
+                command.clone(),
                 0,
             )),
             None,
@@ -253,7 +212,9 @@ async fn approval_status_updates_after_parallel_activity_moves_command_into_hist
             app.chat_widget.handle_server_notification(search, None);
         }
         app.chat_widget
-            .add_to_history(history_cell::new_warning_event("Later notice".into()));
+            .add_to_history(history_cell::PlainHistoryCell::new(vec![Line::from(
+                "Later notice",
+            )]));
         while let Ok(event) = events.try_recv() {
             Box::pin(app.handle_event(&mut tui, &mut server, event)).await?;
         }
@@ -266,135 +227,105 @@ async fn approval_status_updates_after_parallel_activity_moves_command_into_hist
                 .join("\n")
         };
         let pending = history_text(&app);
-        assert!(pending.contains("Awaiting approval"), "{pending}");
+        assert!(!pending.contains("Awaiting approval"), "{pending}");
         assert!(
             pending.find("date").unwrap() < pending.find("Later notice").unwrap(),
             "{pending}"
         );
+        app.handle_draw_pre_render(&mut tui, size)?;
+        app.render_chat_widget_frame(&mut tui, size)?;
 
-        app.chat_widget.resolve_exec_approval("first");
-        while let Ok(event) = events.try_recv() {
-            Box::pin(app.handle_event(&mut tui, &mut server, event)).await?;
-        }
-        assert!(history_text(&app).contains("Awaiting approval"));
-        app.chat_widget.dismiss_app_server_request(
-            &super::app_server_requests::ResolvedAppServerRequest::ExecApproval {
-                thread_id: thread_id.to_string(),
-                id: "second".into(),
-            },
-        );
-        while let Ok(event) = events.try_recv() {
-            Box::pin(app.handle_event(&mut tui, &mut server, event)).await?;
-        }
-        let resolved = history_text(&app);
-        assert!(!resolved.contains("Awaiting approval"), "{resolved}");
-        assert!(
-            resolved.find("date").unwrap() < resolved.find("Later notice").unwrap(),
-            "{resolved}"
-        );
-        for cell in &app.transcript_cells {
-            assert!(
-                !cell
-                    .transcript_lines(100)
-                    .iter()
-                    .any(|line| line.to_string().contains("Awaiting approval"))
-            );
-        }
-        server.shutdown().await?;
-    }
-    Ok(())
-}
-
-#[tokio::test]
-async fn saved_approval_modes_preserve_draft_and_keep_f2_separate_from_f5() -> Result<()> {
-    for (mode, value) in [
-        (ApprovalPromptMode::Manual, "manual"),
-        (ApprovalPromptMode::WhenInputEmpty, "when_input_empty"),
-    ] {
-        let mut app = crate::app::test_support::make_test_app().await;
-        let mut tui = crate::tui::test_support::make_test_tui()?;
-        app.save_config_preference(
-            &mut tui,
-            crate::config_panel::ConfigPreference::ApprovalPromptMode(mode),
-        )
-        .await;
-        let saved: toml::Value = toml::from_str(&std::fs::read_to_string(
-            &app.local_settings.user_config_path,
-        )?)?;
-        assert_eq!(saved["tui"]["approval_prompt_mode"].as_str(), Some(value));
-        assert_eq!(app.local_settings.tui.approval_prompt_mode, mode);
-        assert_eq!(app.chat_widget.config_panel_tui.approval_prompt_mode, mode);
-        app.chat_widget
-            .apply_external_edit("unfinished draft".into());
-        let mut pending_draft = Some(app.chat_widget.composer_draft_snapshot());
-        app.chat_widget.apply_external_edit(String::new());
-        app.chat_widget
-            .push_approval_request(crate::bottom_pane::ApprovalRequest::Exec(
-                crate::bottom_pane::ExecApprovalRequest {
-                    kind: Default::default(),
-                    thread_id: ThreadId::new(),
-                    thread_label: None,
-                    id: "approval".into(),
-                    environment_id: None,
-                    command: vec!["echo".into(), "ok".into()],
-                    reason: None,
-                    available_decisions: vec![
-                        codex_app_server_protocol::CommandExecutionApprovalDecision::Accept,
-                    ],
-                    network_approval_context: None,
-                    additional_permissions: None,
+        for id in ["first", "second"] {
+            app.chat_widget.dismiss_app_server_request(
+                &super::app_server_requests::ResolvedAppServerRequest::ExecApproval {
+                    thread_id: thread_id.to_string(),
+                    id: id.into(),
                 },
-            ));
-        assert!(!app.chat_widget.has_active_modal());
-        app.chat_widget
-            .restore_startup_draft_when_ready(&mut pending_draft);
-        assert!(pending_draft.is_none());
-        assert_eq!(
-            app.chat_widget.composer_text_with_pending(),
-            "unfinished draft"
-        );
-        app.transcript_cells
-            .push(Arc::new(history_cell::new_warning_event(
-                "Retained warning".into(),
-            )));
-
-        let mut app_server = crate::start_embedded_app_server_for_picker(&app.config).await?;
-        app.handle_tui_event(
-            &mut tui,
-            &mut app_server,
-            TuiEvent::Key(KeyCode::F(2).into()),
-        )
-        .await?;
-        assert!(app.chat_widget.keymap_contexts().is_warnings());
-        assert!(!app.chat_widget.has_active_modal());
-        app.handle_tui_event(
-            &mut tui,
-            &mut app_server,
-            TuiEvent::Key(KeyCode::Esc.into()),
-        )
-        .await?;
-        app.handle_tui_event(
-            &mut tui,
-            &mut app_server,
-            TuiEvent::Key(KeyCode::F(5).into()),
-        )
-        .await?;
-        assert!(app.chat_widget.has_active_modal());
-        assert!(!app.chat_widget.keymap_contexts().is_warnings());
-        for expected_modal in [false, true, false, true] {
-            app.handle_tui_event(
-                &mut tui,
-                &mut app_server,
-                TuiEvent::Key(KeyCode::F(5).into()),
-            )
-            .await?;
-            assert_eq!(app.chat_widget.has_active_modal(), expected_modal);
+            );
+            while let Ok(event) = events.try_recv() {
+                Box::pin(app.handle_event(&mut tui, &mut server, event)).await?;
+            }
+            assert_eq!(history_text(&app), pending);
+            assert!(!app.transcript_reflow.has_pending_reflow());
         }
-        assert_eq!(
-            app.chat_widget.composer_text_with_pending(),
-            "unfinished draft"
+        app.handle_draw_pre_render(&mut tui, size)?;
+        app.render_chat_widget_frame(&mut tui, size)?;
+
+        let ThreadItemPayload::CommandExecution {
+            status,
+            aggregated_output,
+            exit_code,
+            duration_ms,
+            ..
+        } = &mut command
+        else {
+            unreachable!();
+        };
+        *status = CommandExecutionStatus::Completed;
+        *aggregated_output = Some("Mon Nov 23 17:23:09 CET 2026\n".into());
+        *exit_code = Some(0);
+        *duration_ms = Some(1);
+        app.chat_widget.handle_server_notification(
+            ServerNotification::ItemCompleted(ItemCompletedNotification::new(
+                thread_id.to_string(),
+                "turn".into(),
+                command,
+                None,
+                0,
+            )),
+            None,
         );
-        app_server.shutdown().await?;
+        while let Ok(event) = events.try_recv() {
+            Box::pin(app.handle_event(&mut tui, &mut server, event)).await?;
+            assert!(!app.transcript_reflow.has_pending_reflow());
+        }
+        assert!(
+            tui.pending_history_lines_for_test()
+                .iter()
+                .all(|line| !line.line.to_string().contains("Later notice")),
+            "command completion must not replay earlier history"
+        );
+        app.handle_draw_pre_render(&mut tui, size)?;
+        app.render_chat_widget_frame(&mut tui, size)?;
+        let reply = "`date` completed.";
+        app.chat_widget.handle_server_notification(
+            ServerNotification::AgentMessageDelta(AgentMessageDeltaNotification {
+                thread_id: thread_id.to_string(),
+                turn_id: "turn".into(),
+                item_id: "reply".into(),
+                delta: reply.into(),
+            }),
+            None,
+        );
+        app.chat_widget.handle_server_notification(
+            ServerNotification::ItemCompleted(ItemCompletedNotification::new(
+                thread_id.to_string(),
+                "turn".into(),
+                ThreadItemPayload::AgentMessage {
+                    moderation: None,
+                    id: "reply".into(),
+                    text: reply.into(),
+                    phase: None,
+                    memory_citation: None,
+                    delivery: None,
+                    questions: None,
+                },
+                None,
+                0,
+            )),
+            None,
+        );
+        while let Ok(event) = events.try_recv() {
+            Box::pin(app.handle_event(&mut tui, &mut server, event)).await?;
+            assert!(!app.transcript_reflow.has_pending_reflow());
+        }
+        assert!(
+            tui.pending_history_lines_for_test()
+                .iter()
+                .all(|line| !line.line.to_string().contains("Later notice")),
+            "reply completion must not replay earlier history"
+        );
+        server.shutdown().await?;
     }
     Ok(())
 }

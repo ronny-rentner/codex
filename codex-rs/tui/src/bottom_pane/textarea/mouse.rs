@@ -77,6 +77,9 @@ impl TextArea {
 
     /// Consume events at the edges too, but only detach from the caret if the viewport moves.
     pub(crate) fn scroll_mouse(&self, event: MouseEvent, state: &mut TextAreaState) -> bool {
+        if let Some(display) = self.preedit_display() {
+            return display.scroll_mouse(event, state);
+        }
         let area = self.rendered_area.get();
         let Some(rows) = crate::bottom_pane::scroll_state::wheel_rows_in(event, area) else {
             return false;
@@ -118,8 +121,10 @@ impl TextArea {
             self.end_mouse_drag();
             return true;
         }
+        let display = self.preedit_display();
+        let rendered = display.as_ref().unwrap_or(self);
         let line = {
-            let lines = self.wrapped_lines(area.width);
+            let lines = rendered.wrapped_lines(area.width);
             let row =
                 state.scroll + usize::from(event.row.saturating_sub(area.y).min(area.height - 1));
             // Dragging beyond the viewport advances one wrapped row per event.
@@ -133,7 +138,9 @@ impl TextArea {
             lines[row.min(lines.len() - 1)].clone()
         };
         let col = usize::from(event.column.saturating_sub(area.x).min(area.width));
-        let pos = self.position_at_display_col_on_line(line.start, line.end - 1, col);
+        let pos = rendered.position_at_display_col_on_line(line.start, line.end - 1, col);
+        let at_line_end = pos == line.end - 1;
+        let pos = self.preedit_draft_position(pos);
         let down = matches!(event.kind, MouseEventKind::Down(MouseButton::Left));
         let mut selection = if down {
             if self.mouse_selection.is_none() {
@@ -146,7 +153,7 @@ impl TextArea {
                 primary_owner: None,
                 origin: pos..pos,
                 // Padding remains an insertion target on repeated clicks.
-                unit: SelectionUnit::from_clicks(if pos == line.end - 1 { 1 } else { clicks }),
+                unit: SelectionUnit::from_clicks(if at_line_end { 1 } else { clicks }),
                 dragging: true,
                 moved: false,
             }

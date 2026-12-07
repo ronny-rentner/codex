@@ -78,10 +78,7 @@ impl ExecCell {
             return Vec::new();
         }
         let nonzero_exit = call.output.as_ref().filter(|output| output.exit_code != 0);
-        let awaiting_approval = self.awaiting_approval(&call.call_id);
-        let marker = if awaiting_approval {
-            "⚠".red().bold()
-        } else if nonzero_exit.is_some() {
+        let marker = if nonzero_exit.is_some() {
             "•".bold()
         } else if self.is_active() {
             activity_indicator(
@@ -93,9 +90,7 @@ impl ExecCell {
         } else {
             "•".green().bold()
         };
-        let title = if awaiting_approval {
-            "Awaiting approval".to_owned()
-        } else if let Some(output) = nonzero_exit {
+        let title = if let Some(output) = nonzero_exit {
             format!("Exited (status {})", output.exit_code)
         } else if self.is_active() {
             "Running".to_owned()
@@ -104,18 +99,13 @@ impl ExecCell {
         } else {
             "Ran".to_owned()
         };
-        let title = if awaiting_approval {
-            title.red().bold()
-        } else {
-            title.bold()
-        };
         let script = strip_bash_lc_and_escape(&call.command);
         // Highlight before clipping so the compact row keeps the same shell token colors.
         let mut command_lines = highlight_bash_to_lines(&script).into_iter();
         let mut header = command_lines.next().unwrap_or_default();
         header
             .spans
-            .splice(0..0, [marker, " ".into(), title, " ".into()]);
+            .splice(0..0, [marker, " ".into(), title.bold(), " ".into()]);
         if command_lines.next().is_some() {
             header.push_span(" …");
         }

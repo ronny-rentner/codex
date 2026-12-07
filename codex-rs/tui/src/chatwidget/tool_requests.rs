@@ -15,17 +15,10 @@ impl ChatWidget {
                 .bottom_pane
                 .approval_notice_contains(ratatui::layout::Position::new(mouse.column, mouse.row))
         {
-            self.open_pending_approval();
+            self.toggle_pending_approval();
             return true;
         }
         false
-    }
-
-    pub(crate) fn open_pending_approval(&mut self) {
-        if self.bottom_pane.open_pending_approval() {
-            *self.rendered_selection.borrow_mut() = Default::default();
-            self.empty_state_animation.borrow_mut().pause_clock();
-        }
     }
 
     pub(crate) fn toggle_pending_approval(&mut self) {
@@ -315,20 +308,6 @@ impl ChatWidget {
 
     pub(crate) fn handle_exec_approval_now(&mut self, ev: ExecApprovalRequestEvent) {
         self.flush_answer_stream_with_separator();
-        if let Some(cell) = self
-            .transcript
-            .active_cell
-            .as_mut()
-            .and_then(|cell| cell.as_any_mut().downcast_mut::<ExecCell>())
-            && cell.request_approval(&ev.call_id, ev.effective_approval_id())
-        {
-            self.bump_active_cell_revision();
-        }
-        self.app_event_tx.send(AppEvent::ExecApprovalRequested {
-            thread_id: self.thread_id,
-            call_id: ev.call_id.clone(),
-            approval_id: ev.effective_approval_id(),
-        });
         let subject = if ev.kind == CommandExecutionApprovalKind::WriteStdin {
             "send terminal input".to_string()
         } else if let Some(network) = &ev.network_approval_context {
@@ -353,37 +332,11 @@ impl ChatWidget {
         });
         self.bottom_pane
             .push_approval_request(request, &self.config.features);
-        self.set_ambient_pet_notification(
-            crate::pets::PetNotificationKind::Waiting,
-            /*body*/ None,
-        );
         self.request_redraw();
-    }
-
-    pub(crate) fn resolve_exec_approval(&mut self, approval_id: &str) {
-        self.app_event_tx.send(AppEvent::ExecApprovalResolved {
-            thread_id: self.thread_id,
-            approval_id: approval_id.to_owned(),
-        });
-        if let Some(cell) = self
-            .transcript
-            .active_cell
-            .as_mut()
-            .and_then(|cell| cell.as_any_mut().downcast_mut::<ExecCell>())
-            && cell.resolve_approval(approval_id)
-        {
-            self.bump_active_cell_revision();
-            self.request_redraw();
-        }
     }
 
     pub(crate) fn handle_apply_patch_approval_now(&mut self, ev: ApplyPatchApprovalRequestEvent) {
         self.flush_answer_stream_with_separator();
-        self.app_event_tx.send(AppEvent::UpdatePatchApproval {
-            thread_id: self.thread_id,
-            call_id: Some(ev.call_id.clone()),
-            state: history_cell::PatchApprovalState::Pending,
-        });
 
         let changed_paths = ev.changes.keys().cloned().collect();
         let request = ApprovalRequest::ApplyPatch(ApplyPatchApprovalRequest {
@@ -396,26 +349,10 @@ impl ChatWidget {
         });
         self.bottom_pane
             .push_approval_request(request, &self.config.features);
-        self.set_ambient_pet_notification(
-            crate::pets::PetNotificationKind::Waiting,
-            /*body*/ None,
-        );
         self.request_redraw();
         self.notify(Notification::EditApprovalRequested {
             cwd: self.config.cwd.to_path_buf(),
             changes: changed_paths,
-        });
-    }
-
-    pub(crate) fn resolve_patch_approval(&mut self, call_id: &str, declined: bool) {
-        self.app_event_tx.send(AppEvent::UpdatePatchApproval {
-            thread_id: self.thread_id,
-            call_id: Some(call_id.to_owned()),
-            state: if declined {
-                history_cell::PatchApprovalState::Declined
-            } else {
-                history_cell::PatchApprovalState::Resolved
-            },
         });
     }
 
@@ -449,8 +386,16 @@ impl ChatWidget {
                 .push_mcp_server_elicitation_request(request);
         } else {
             match params.request {
-                McpServerElicitationRequest::Form { message, .. } => {
+                McpServerElicitationRequest::Form {
+                    message,
+                    requested_schema,
+                    ..
+                } => {
                     let request = ApprovalRequest::McpElicitation(McpElicitationApprovalRequest {
+                        has_required_fields: requested_schema
+                            .required
+                            .as_ref()
+                            .is_some_and(|fields| !fields.is_empty()),
                         thread_id,
                         thread_label: None,
                         server_name: params.server_name,
@@ -490,20 +435,12 @@ impl ChatWidget {
                 }
             }
         }
-        self.set_ambient_pet_notification(
-            crate::pets::PetNotificationKind::Waiting,
-            /*body*/ None,
-        );
         self.request_redraw();
     }
 
     pub(crate) fn push_approval_request(&mut self, request: ApprovalRequest) {
         self.bottom_pane
             .push_approval_request(request, &self.config.features);
-        self.set_ambient_pet_notification(
-            crate::pets::PetNotificationKind::Waiting,
-            /*body*/ None,
-        );
         self.request_redraw();
     }
 
@@ -515,10 +452,6 @@ impl ChatWidget {
         // Inactive-thread prompts must leave the foreground stream and command activity intact.
         self.bottom_pane
             .push_user_verification_request(thread_id, request);
-        self.set_ambient_pet_notification(
-            crate::pets::PetNotificationKind::Waiting,
-            /*body*/ None,
-        );
         self.request_redraw();
     }
 
@@ -528,10 +461,6 @@ impl ChatWidget {
     ) {
         self.bottom_pane
             .push_mcp_server_elicitation_request(request);
-        self.set_ambient_pet_notification(
-            crate::pets::PetNotificationKind::Waiting,
-            /*body*/ None,
-        );
         self.request_redraw();
     }
 
@@ -546,10 +475,6 @@ impl ChatWidget {
         };
         self.notify(Notification::PlanModePrompt { title });
         self.bottom_pane.push_user_input_request(ev);
-        self.set_ambient_pet_notification(
-            crate::pets::PetNotificationKind::Waiting,
-            /*body*/ None,
-        );
         self.request_redraw();
     }
 
@@ -565,10 +490,6 @@ impl ChatWidget {
         });
         self.bottom_pane
             .push_approval_request(request, &self.config.features);
-        self.set_ambient_pet_notification(
-            crate::pets::PetNotificationKind::Waiting,
-            /*body*/ None,
-        );
         self.request_redraw();
     }
 }

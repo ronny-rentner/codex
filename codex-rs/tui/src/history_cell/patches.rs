@@ -6,26 +6,19 @@ use crate::terminal_hyperlinks::TerminalHyperlink;
 use crate::terminal_hyperlinks::adaptive_wrap_hyperlink_lines;
 use codex_ansi_escape::ansi_escape;
 use codex_utils_path_uri::LegacyAppPathString;
-use std::sync::RwLock;
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::Ordering;
 
 #[cfg(test)]
 #[path = "patches_tests.rs"]
 mod tests;
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum PatchApprovalState {
-    Pending,
-    #[default]
-    Resolved,
-    Declined,
-}
 
 #[derive(Debug)]
 pub(crate) struct PatchHistoryCell {
     activity_id: String,
     changes: HashMap<PathBuf, FileChange>,
     cwd: PathBuf,
-    approval: RwLock<PatchApprovalState>,
+    declined: AtomicBool,
 }
 
 impl PatchHistoryCell {
@@ -34,27 +27,22 @@ impl PatchHistoryCell {
         self
     }
 
-    pub(crate) fn update_approval(&self, call_id: Option<&str>, state: PatchApprovalState) -> bool {
-        if call_id.is_some_and(|id| self.activity_id != format!("patch:{id}")) {
-            return false;
-        }
-        let mut approval = self.approval.write().expect("patch approval lock poisoned");
-        if (call_id.is_none() && *approval != PatchApprovalState::Pending)
-            || (state == PatchApprovalState::Resolved && *approval == PatchApprovalState::Declined)
-            || *approval == state
-        {
-            return false;
-        }
-        *approval = state;
-        true
+    pub(crate) fn mark_declined(&self, activity_id: &str) -> bool {
+        self.activity_id == activity_id && !self.declined.swap(true, Ordering::Relaxed)
     }
 
-    fn approval_header(&self) -> Option<Line<'static>> {
-        match *self.approval.read().expect("patch approval lock poisoned") {
-            PatchApprovalState::Pending => Some("⚠ Awaiting approval".red().bold().into()),
-            PatchApprovalState::Declined => Some("✘ Edit declined".red().bold().into()),
-            PatchApprovalState::Resolved => None,
-        }
+    fn diff_summary(&self, width: u16, preview_lines: Option<usize>) -> Vec<HyperlinkLine> {
+        let header = self
+            .declined
+            .load(Ordering::Relaxed)
+            .then(|| "✘ Edit declined".red().bold().into());
+        crate::diff_render::create_diff_summary_with_header(
+            &self.changes,
+            &self.cwd,
+            usize::from(width),
+            preview_lines,
+            header,
+        )
     }
 }
 
@@ -64,10 +52,10 @@ impl HistoryCell for PatchHistoryCell {
     }
 
     fn tool_call_labels(&self) -> Vec<String> {
-        let verb = match *self.approval.read().expect("patch approval lock poisoned") {
-            PatchApprovalState::Pending => "Awaiting approval to edit",
-            PatchApprovalState::Declined => "Declined edits to",
-            PatchApprovalState::Resolved => "Edited",
+        let verb = if self.declined.load(Ordering::Relaxed) {
+            "Declined edits to"
+        } else {
+            "Edited"
         };
         let mut paths = self.changes.keys();
         let label = match (paths.next(), paths.next()) {
@@ -87,13 +75,7 @@ impl HistoryCell for PatchHistoryCell {
     }
 
     fn compact_hyperlink_lines(&self, width: u16) -> Vec<HyperlinkLine> {
-        crate::diff_render::create_diff_summary_with_header(
-            &self.changes,
-            &self.cwd,
-            usize::from(width),
-            Some(super::activity_preview::DETAIL_PREVIEW_LINES),
-            self.approval_header(),
-        )
+        self.diff_summary(width, Some(super::activity_preview::DETAIL_PREVIEW_LINES))
     }
 
     fn display_lines(&self, width: u16) -> Vec<Line<'static>> {
@@ -101,13 +83,7 @@ impl HistoryCell for PatchHistoryCell {
     }
 
     fn display_hyperlink_lines(&self, width: u16) -> Vec<HyperlinkLine> {
-        crate::diff_render::create_diff_summary_with_header(
-            &self.changes,
-            &self.cwd,
-            usize::from(width),
-            /*preview_lines*/ None,
-            self.approval_header(),
-        )
+        self.diff_summary(width, /*preview_lines*/ None)
     }
 
     fn transcript_hyperlink_lines(&self, width: u16) -> Vec<HyperlinkLine> {
@@ -129,7 +105,7 @@ pub(crate) fn new_patch_event(
         activity_id: format!("patch:{}", uuid::Uuid::new_v4()),
         changes,
         cwd: cwd.to_path_buf(),
-        approval: RwLock::default(),
+        declined: AtomicBool::new(false),
     }
 }
 

@@ -16,7 +16,7 @@ Choose **Approval prompts** under `/config` → **Input**, or set `tui.approval_
 
 Pending approvals show their own footer hint, including while you type. Press **F5** or click that hint to review the next request; your draft is preserved. Press **F5** again to minimize the dialog without answering, then type or queue a message. A minimized dialog stays hidden until you reopen it. **F2** continues to open warnings.
 The approval shortcut can be changed through `/keymap` or `tui.keymap.global.open_approvals`.
-Commands awaiting approval show a red **⚠ Awaiting approval** label in the transcript until the request is answered.
+While an approval is pending, the activity line shows **⚠ Awaiting approval**. When the dialog is closed, the line also shows the review shortcut.
 
 ```toml
 [tui]

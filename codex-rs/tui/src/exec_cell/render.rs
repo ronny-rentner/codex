@@ -231,7 +231,7 @@ impl HistoryCell for ExecCell {
             // User-shell previews already retain wrapped commands and up to fifty output rows.
             // Reuse its actual truncation decision instead of comparing differently styled text.
             return self
-                .command_display_lines_with_hidden_details(width)
+                .command_display(width, "Running")
                 .hidden_details
                 .then_some(ActivityDisclosure::Generic);
         }
@@ -284,8 +284,18 @@ impl HistoryCell for ExecCell {
         if self.is_exploring_cell() {
             self.exploring_display_lines(width)
         } else {
-            self.command_display_lines(width)
+            self.command_display(width, "Running").lines
         }
+    }
+
+    fn scrollback_lines(&self, width: u16, mode: HistoryRenderMode) -> Vec<HyperlinkLine> {
+        if mode == HistoryRenderMode::Rich
+            && !self.is_exploring_cell()
+            && self.group.calls[0].source == ExecCommandSource::UnifiedExecStartup
+        {
+            return self.command_display(width, "Started").lines;
+        }
+        self.display_hyperlink_lines_for_mode(width, mode)
     }
 
     fn transcript_lines(&self, width: u16) -> Vec<Line<'static>> {
@@ -328,13 +338,7 @@ impl HistoryCell for ExecCell {
                     ),
                     _ => ("Running", "Ran", strip_bash_lc_and_escape(&call.command)),
                 };
-                let verb = if self.awaiting_approval(&call.call_id) {
-                    "Awaiting approval:"
-                } else if active {
-                    running
-                } else {
-                    finished
-                };
+                let verb = if active { running } else { finished };
                 let mut label = format!("{verb} {target}");
                 if let Some(output) = &call.output
                     && output.exit_code != 0
@@ -373,17 +377,13 @@ impl ExecCell {
         let mut out: Vec<HyperlinkLine> = Vec::new();
         out.push(
             Line::from(vec![
-                if self.has_pending_approval() {
-                    "⚠".red().bold()
-                } else if self.is_active() {
+                if self.is_active() {
                     activity_marker(self.active_start_time(), self.animations_enabled())
                 } else {
                     "•".dim()
                 },
                 " ".into(),
-                if self.has_pending_approval() {
-                    "Awaiting approval".red().bold()
-                } else if self.is_active() {
+                if self.is_active() {
                     "Exploring".bold()
                 } else {
                     "Explored".bold()
@@ -411,8 +411,6 @@ impl ExecCell {
                     .iter()
                     .take_while(|next| {
                         nonzero_exit(next).is_none()
-                            && self.awaiting_approval(&next.call_id)
-                                == self.awaiting_approval(&call.call_id)
                             && next
                                 .parsed
                                 .iter()
@@ -468,9 +466,6 @@ impl ExecCell {
 
             let line_count = call_lines.len();
             for (index, (title, mut line)) in call_lines.into_iter().enumerate() {
-                if self.awaiting_approval(&call.call_id) {
-                    line.push(" (awaiting approval)".red().bold());
-                }
                 if let Some(code) = exit_code
                     && index + 1 == line_count
                 {
@@ -515,11 +510,7 @@ impl ExecCell {
         out
     }
 
-    fn command_display_lines(&self, width: u16) -> Vec<HyperlinkLine> {
-        self.command_display_lines_with_hidden_details(width).lines
-    }
-
-    fn command_display_lines_with_hidden_details(&self, width: u16) -> CommandDisplay {
+    fn command_display(&self, width: u16, running_title: &'static str) -> CommandDisplay {
         let [call] = &self.group.calls.as_slice() else {
             panic!("Expected exactly one call in a command display cell");
         };
@@ -527,35 +518,26 @@ impl ExecCell {
         let success = call
             .duration
             .and_then(|_| call.output.as_ref().map(|o| o.exit_code == 0));
-        let awaiting_approval = self.awaiting_approval(&call.call_id);
         let bullet = match success {
             Some(true) => "•".green().bold(),
             Some(false) => "•".red().bold(),
-            None if awaiting_approval => "⚠".red().bold(),
             None => activity_marker(call.start_time, self.animations_enabled()),
         };
-        let is_interaction = call.is_unified_exec_interaction() && !awaiting_approval;
-        let title = if awaiting_approval {
-            "Awaiting approval"
-        } else if is_interaction {
+        let is_interaction = call.is_unified_exec_interaction();
+        let title = if is_interaction {
             ""
         } else if self.is_active() {
-            "Running"
+            running_title
         } else if call.is_user_shell_command() {
             "You ran"
         } else {
             "Ran"
         };
 
-        let title = if awaiting_approval {
-            title.red().bold()
-        } else {
-            title.bold()
-        };
         let header_line = if is_interaction {
             Line::from(vec![bullet.clone(), " ".into()])
         } else {
-            Line::from(vec![bullet.clone(), " ".into(), title, " ".into()])
+            Line::from(vec![bullet.clone(), " ".into(), title.bold(), " ".into()])
         };
         let header_prefix_width = header_line.width();
         let mut header = HyperlinkLine::from(header_line.clone());

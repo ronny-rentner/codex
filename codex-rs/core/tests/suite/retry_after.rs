@@ -565,7 +565,7 @@ async fn responses_http_overload_respects_retry_limits(
     assert_eq!(error_events, 1);
     let expected_messages = if retry_after.is_some() {
         (1..=stream_max_retries)
-            .map(|retry| format!("Reconnecting... {retry}/{stream_max_retries}"))
+            .map(|retry| format!("Reconnecting... (retry round {retry}/{stream_max_retries})"))
             .collect::<Vec<_>>()
     } else {
         Vec::new()
@@ -1445,6 +1445,9 @@ async fn assert_terminal_failure(
 }
 
 #[test_case::test_case("flex_unavailable", 429, CodexErrorInfo::FlexUnavailable, "Flex capacity unavailable."; "flex")]
+#[test_case::test_case("api_key_spend_limit_exceeded", 429, CodexErrorInfo::ApiKeySpendLimitExceeded, "Your API key has reached its spend limit."; "api_key_spend_limit_exceeded")]
+#[test_case::test_case("project_spend_limit_exceeded", 429, CodexErrorInfo::ProjectSpendLimitExceeded, "Your API project has reached its spend limit."; "project_spend_limit_exceeded")]
+#[test_case::test_case("organization_spend_limit_exceeded", 429, CodexErrorInfo::OrganizationSpendLimitExceeded, "Your API organization has reached its spend limit."; "organization_spend_limit_exceeded")]
 #[test_case::test_case("model_not_found", 404, CodexErrorInfo::ModelNotFound, "Access to this deployment ended."; "model")]
 #[test_case::test_case("inference_hook_denied", 403, CodexErrorInfo::InferenceHookDenied, "Blocked by the workspace hook."; "inference_hook_denied")]
 #[tokio::test(flavor = "current_thread")]
@@ -1457,7 +1460,7 @@ async fn http_and_sse_provider_errors_are_terminal(
     skip_if_no_network!(Ok(()));
 
     let error = json!({
-        "code": code, "message": message
+        "code": code, "message": message, "headers": {"retry-after": "300"},
     });
     for response in [
         ResponseTemplate::new(status)
@@ -1466,7 +1469,9 @@ async fn http_and_sse_provider_errors_are_terminal(
         responses::sse_response(responses::sse(vec![
             json!({"type": "error", "error": error}),
         ])),
-        responses::sse_response(responses::sse_failed("failed", code, message)),
+        responses::sse_response(responses::sse(vec![
+            json!({"type": "response.failed", "response": {"error": error}}),
+        ])),
     ] {
         let server = responses::start_mock_server().await;
         let response_mock = responses::mount_response_once(&server, response).await;
@@ -1503,6 +1508,9 @@ async fn http_and_sse_provider_errors_are_terminal(
 }
 
 #[test_case::test_case("flex_unavailable", 429, CodexErrorInfo::FlexUnavailable, "Flex capacity unavailable."; "flex")]
+#[test_case::test_case("api_key_spend_limit_exceeded", 429, CodexErrorInfo::ApiKeySpendLimitExceeded, "Your API key has reached its spend limit."; "api_key_spend_limit_exceeded")]
+#[test_case::test_case("project_spend_limit_exceeded", 429, CodexErrorInfo::ProjectSpendLimitExceeded, "Your API project has reached its spend limit."; "project_spend_limit_exceeded")]
+#[test_case::test_case("organization_spend_limit_exceeded", 429, CodexErrorInfo::OrganizationSpendLimitExceeded, "Your API organization has reached its spend limit."; "organization_spend_limit_exceeded")]
 #[test_case::test_case("model_not_found", 404, CodexErrorInfo::ModelNotFound, "Access to this deployment ended."; "model")]
 #[test_case::test_case("inference_hook_denied", 403, CodexErrorInfo::InferenceHookDenied, "Blocked by the workspace hook."; "inference_hook_denied")]
 #[tokio::test(flavor = "current_thread")]
@@ -1515,11 +1523,11 @@ async fn websocket_provider_errors_are_terminal(
     skip_if_no_network!(Ok(()));
 
     let error = json!({
-        "code": code, "message": message
+        "code": code, "message": message, "headers": {"retry-after": "300"},
     });
     for event in [
         json!({"type": "error", "status": status, "headers": {"retry-after": "300"}, "error": error}),
-        json!({"type": "error", "error": {"code": code, "message": message, "headers": {"retry-after": "300"}}}),
+        json!({"type": "error", "error": error}),
         json!({"type": "response.failed", "response": {"error": error}}),
     ] {
         let server = responses::start_websocket_server(vec![vec![
@@ -1844,6 +1852,7 @@ async fn websocket_upgrade_rejection_uses_retry_after() -> Result<()> {
     )
     .await;
     let test = test_codex()
+        .with_thread_extension(super::websocket_fallback::fallback_metrics())
         .with_config(|config| {
             config.model_catalog = Some(bundled_models_response().expect("bundled models"));
             config.model_provider.supports_websockets = true;
@@ -1874,6 +1883,7 @@ async fn websocket_upgrade_rejection_uses_retry_after() -> Result<()> {
         .collect::<Vec<_>>();
     assert_eq!(methods, vec!["GET", "GET", "GET", "POST", "POST"]);
     assert_eq!(response_mock.requests().len(), 2);
+    super::websocket_fallback::assert_fallback_metric(&test, "server_overloaded", "none");
     Ok(())
 }
 

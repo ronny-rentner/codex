@@ -158,7 +158,7 @@ async fn connection_failure_pauses_retry_budget_until_provider_is_reachable() ->
     else {
         unreachable!("predicate guarantees a stream error event");
     };
-    assert_eq!(stream_error.message, "Reconnecting... 1/1");
+    assert_eq!(stream_error.message, "Reconnecting... (retry round 1/1)");
 
     let EventMsg::TurnComplete(completed) =
         wait_for_event(&codex, |event| matches!(event, EventMsg::TurnComplete(_))).await

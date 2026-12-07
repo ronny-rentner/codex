@@ -18,6 +18,7 @@ use codex_core::config::Config;
 use codex_exec_server::BoundOutput;
 use codex_protocol::models::WebSearchAction;
 use codex_protocol::protocol::SessionConfiguredEvent;
+use codex_utils_path_uri::PathUri;
 use serde_json::json;
 
 pub use crate::event_processor::CodexStatus;
@@ -509,6 +510,7 @@ impl EventProcessorWithJsonOutput {
                 CodexStatus::Running
             }
             ServerNotification::ModelVerification(_) => CodexStatus::Running,
+            ServerNotification::ModelTransport(_) => CodexStatus::Running,
             ServerNotification::ThreadTokenUsageUpdated(notification) => {
                 self.last_total_token_usage = Some(notification.token_usage);
                 CodexStatus::Running
@@ -611,6 +613,7 @@ impl EventProcessor for EventProcessorWithJsonOutput {
         _: &Config,
         _: &str,
         session_configured: &SessionConfiguredEvent,
+        _: &[PathUri],
     ) {
         self.emit(Self::thread_started_event(session_configured));
     }

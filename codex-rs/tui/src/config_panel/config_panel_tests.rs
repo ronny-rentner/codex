@@ -28,6 +28,7 @@ const STATUS: ConfigPanelStatus = ConfigPanelStatus {
     copy_on_select: true,
     right_click_paste: Ok(false),
     custom_notification_filters: false,
+    reasoning_summary: Ok(None),
 };
 
 fn panel() -> (ConfigPanel, UnboundedReceiver<AppEvent>) {
@@ -203,14 +204,27 @@ fn notification_controls_render_dependency_states_and_condition_picker() {
 fn approval_prompt_picker_selects_and_saves_each_mode() {
     use codex_config::types::ApprovalPromptMode;
 
-    for (index, mode) in [
-        ApprovalPromptMode::Auto,
-        ApprovalPromptMode::WhenInputEmpty,
-        ApprovalPromptMode::Manual,
+    assert_eq!(
+        toml::from_str::<Tui>("").unwrap().approval_prompt_mode,
+        ApprovalPromptMode::Auto
+    );
+    assert!(toml::from_str::<Tui>("approval_prompt_mode = \"unknown\"").is_err());
+    for (index, (value, mode)) in [
+        ("auto", ApprovalPromptMode::Auto),
+        ("when_input_empty", ApprovalPromptMode::WhenInputEmpty),
+        ("manual", ApprovalPromptMode::Manual),
     ]
     .into_iter()
     .enumerate()
     {
+        let config: Tui = toml::from_str(&format!("approval_prompt_mode = {value:?}")).unwrap();
+        assert_eq!(config.approval_prompt_mode, mode);
+        assert_eq!(
+            toml::from_str::<Tui>(&toml::to_string(&config).unwrap())
+                .unwrap()
+                .approval_prompt_mode,
+            mode
+        );
         let (tx, mut rx) = unbounded_channel();
         let keymap = RuntimeKeymap::defaults().list;
         let mut view = ListSelectionView::new(
@@ -353,6 +367,29 @@ fn session_picker_layout_uses_editor_handoff_and_saves_choice() {
         AppEvent::SaveConfigPreference(ConfigPreference::SessionPickerLayout(
             SessionPickerViewMode::Comfortable,
         ))
+    ));
+}
+
+#[test]
+fn reasoning_summary_picker_saves_explicit_auto() {
+    use codex_protocol::config_types::ReasoningSummary;
+
+    let (tx, mut rx) = unbounded_channel();
+    let keymap = RuntimeKeymap::defaults().list;
+    let backend = crate::backend_id::BackendId::new();
+    let mut picker = ListSelectionView::new(
+        reasoning_summary(/*configured*/ None, backend, &keymap),
+        AppEventSender::new(tx),
+        keymap,
+    );
+    insta::assert_snapshot!(
+        "config_reasoning_summary_choice",
+        render(&picker, /*width*/ 100)
+    );
+    picker.handle_key_event(KeyCode::Enter.into());
+    assert!(matches!(
+        rx.try_recv().expect("save choice event"),
+        AppEvent::SaveReasoningSummary { backend: saved_backend, summary: ReasoningSummary::Auto } if saved_backend == backend
     ));
 }
 

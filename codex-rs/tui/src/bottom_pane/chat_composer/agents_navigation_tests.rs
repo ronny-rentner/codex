@@ -19,6 +19,7 @@ fn parent_owned_thread_allows_local_commands() {
         ("/warnings", SlashCommand::Warnings),
     ] {
         let (mut composer, _rx) = new_test_composer();
+        composer.command_center_enabled = true;
         composer.set_parent_owned_thread();
         composer.set_text_content(command.to_string(), Vec::new(), Vec::new());
 
@@ -48,6 +49,7 @@ fn parent_owned_thread_allows_local_commands() {
 #[test]
 fn parent_owned_thread_allows_safe_command_selected_from_prefix() {
     let (mut composer, _rx) = new_test_composer();
+    composer.command_center_enabled = true;
     composer.set_parent_owned_thread();
     type_chars_humanlike(&mut composer, &['/', 'a', 'g']);
 

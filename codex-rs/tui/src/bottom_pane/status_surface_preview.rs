@@ -47,6 +47,7 @@ pub(crate) enum StatusSurfacePreviewItem {
     Reasoning,
     Profile,
     Provider,
+    Transport,
     TaskProgress,
 }
 
@@ -87,6 +88,7 @@ impl StatusSurfacePreviewItem {
             StatusSurfacePreviewItem::Reasoning => "medium",
             StatusSurfacePreviewItem::Profile => "profile: <name>",
             StatusSurfacePreviewItem::Provider => "provider: <id>",
+            StatusSurfacePreviewItem::Transport => "W",
             StatusSurfacePreviewItem::TaskProgress => "Tasks 0/0",
         }
     }
@@ -127,6 +129,7 @@ impl StatusSurfacePreviewItem {
             Self::Reasoning,
             Self::Profile,
             Self::Provider,
+            Self::Transport,
             Self::TaskProgress,
         ]
         .into_iter()

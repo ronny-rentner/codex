@@ -164,7 +164,7 @@ sandbox = "unelevated"
     })
     .await??;
     response.single_request();
-    let (next, _) = app.load_new_session_config(&server).await?;
+    let (next, _, _) = app.load_new_session_config(&server).await?;
     assert_eq!(
         next.permissions.permission_profile(),
         &PermissionProfile::workspace_write()
@@ -212,7 +212,7 @@ sandbox = "unelevated"
     std::fs::create_dir(untrusted.path().join(".codex"))?;
     std::fs::write(untrusted.path().join(".codex/config.toml"), "")?;
     crate::config_update::write_trusted_project(server.request_handle(), untrusted.path()).await?;
-    app.new_agents_overview_session(&mut tui, &mut server, Some(untrusted.path().abs()))
+    app.new_agents_overview_session(&mut tui, &mut server, Some(untrusted.path().to_path_buf()))
         .await?;
     server
         .thread_inject_items(

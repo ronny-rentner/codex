@@ -96,7 +96,7 @@ fn handle_cloud_switch_event(
                     let action = app
                         .chat_widget
                         .handle_restricted_key(key, RestrictedInputMode::DraftHandoff);
-                    app.handle_clipboard_key_action(tui, action);
+                    app.handle_widget_key_action(tui, action);
                 }
             }
             show_cloud_switch_hint(app, progress);
@@ -125,6 +125,7 @@ fn handle_cloud_switch_event(
             app.cancel_pending_key_chord();
             show_cloud_switch_hint(app, progress);
         }
+        tui::TuiEvent::Preedit(text) => app.chat_widget.handle_preedit(text),
         tui::TuiEvent::Mouse(mouse) => {
             app.start_right_click_paste(tui, mouse, ClipboardPasteContext::DraftHandoff);
         }

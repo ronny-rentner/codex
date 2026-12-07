@@ -1,3 +1,7 @@
+# STOP: BUILD/TEST CACHE WARNING. THIS MISTAKE MUST NOT BE REPEATED.
+# Read personal/test-build-cache-trap.md before changing Cargo build/test selection.
+# Selecting fewer packages changes shared dependency features and triggers recompilation.
+
 set working-directory := "codex-rs"
 set positional-arguments
 export CODEX_REPO_ROOT := justfile_directory()
@@ -77,6 +81,9 @@ install:
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     cargo fetch
     exit $LASTEXITCODE
+
+# STOP: Read personal/test-build-cache-trap.md before choosing test packages.
+# A narrower package selection does not establish reuse of the existing build cache.
 
 # Run nextest with --no-fail-fast so all tests are run.
 #

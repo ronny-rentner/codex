@@ -38,6 +38,7 @@ pub(crate) fn is_terminal_sampling_outcome(error: &CodexErr) -> bool {
         CodexErrorDetails::ResponseIncomplete(_)
             | CodexErrorDetails::UsageAccountingFailed(_)
             | CodexErrorDetails::SessionBudgetExceeded
+            | CodexErrorDetails::APISpendLimitExceeded(_)
             | CodexErrorDetails::InferenceHookDenied { .. }
     )
 }
@@ -133,10 +134,7 @@ pub(crate) async fn handle_response_stream_error(
 
     let requires_http_fallback = err.requires_http_fallback();
     let switched = (requires_http_fallback || retry_state.retries >= max_retries)
-        && client_session.try_switch_fallback_transport(
-            &turn_context.session_telemetry,
-            turn_context.model_info(),
-        );
+        && client_session.try_switch_fallback_transport(&turn_context.session_telemetry, &err);
     if switched {
         // Changing transport must not bypass the server's retry deadline.
         if let Some(retry_after) = retry_after {
@@ -170,7 +168,7 @@ pub(crate) async fn handle_response_stream_error(
             // happening instead of staring at a seemingly frozen screen.
             sess.notify_stream_error(
                 turn_context,
-                format!("Reconnecting... {retry_count}/{max_retries}"),
+                format!("Reconnecting... (retry round {retry_count}/{max_retries})"),
                 err,
             )
             .await;
