@@ -9,6 +9,33 @@ If you want Codex in your code editor (VS Code, Cursor, Windsurf), <a href="http
 
 ---
 
+## Changes in this fork
+
+Compared with upstream [`rust-v0.174.0`](https://github.com/openai/codex/tree/rust-v0.174.0):
+
+### Features
+
+- **Deferred approvals:** Keep approval requests out of the way while typing or dictating a prompt. Configure when dialogs open through [`tui.approval_prompt_mode`](docs/config.md#approval-prompts), and use F5 to review or minimize them without losing the draft.
+- **Multiline preedit for voice typing:** Supports voice-typing tools that use preedit: dictated text can span multiple lines and update before it is committed to the prompt. Requires a terminal with preedit forwarding.
+- **Connection diagnostics:** Makes transport and reconnect activity visible. The optional `transport` status item shows WebSocket (`W`) or HTTP (`H`); error details show session totals for WebSocket connection attempts and failures, with retry rounds labeled separately.
+- **Configurable command center:** Adds `features.command_center`, allowing the agents overview and its entry points to be disabled. It remains enabled by default.
+- **Disable Code Mode:** Allows direct tool use when Code Mode wastes tokens or makes the model inefficient. Set `features.code_mode` and `features.code_mode_only` to `false`, even when model metadata would enable Code Mode.
+- **Configurable animations:** Control status shimmer and pulsing activity indicators through `tui.effects.shimmer`. Both are disabled by default.
+
+### Bug fixes
+
+- **Transcript overlay scrolling:** Uses scheduled redraws for keyboard and mouse-wheel scrolling, avoiding a synchronous redraw for every scroll event.
+- **Buffered terminal input:** The patched Crossterm event reader resumes reading queued Unix terminal input without waiting for new input to arrive.
+- **Sandbox and approval status:** Corrects the displayed read-only sandbox and on-request approval status to `Sandbox RO` and `Ask outside`.
+
+### Build setup
+
+Uses a [Crossterm fork](https://github.com/ronny-rentner/crossterm) for preedit support and the input fix above, an OpenAI release mirror for prebuilt V8 downloads, and disabled `scopeguard` default features.
+
+Development notes cover [upstream release updates](personal/merge-workflow.md) and the [build/test cache trap](personal/test-build-cache-trap.md).
+
+The quickstart below installs upstream Codex. To use the changes above, build this repository from source.
+
 ## Quickstart
 
 ### Installing and running Codex CLI
