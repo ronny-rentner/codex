@@ -19,6 +19,7 @@ impl BottomPane {
                 self.composer.is_empty()
                     && !self.composer.has_preedit()
                     && !self.composer.is_in_paste_burst()
+                    && !self.questions.as_ref().is_some_and(|q| q.expanded)
             }
             ApprovalPromptMode::Manual => false,
         }

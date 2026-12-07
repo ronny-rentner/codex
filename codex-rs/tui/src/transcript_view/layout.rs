@@ -350,15 +350,6 @@ impl LayoutCache {
         self.document_resize_preview = active;
     }
 
-    pub(super) fn has_mutable_source(&self) -> bool {
-        self.entries.iter().any(|entry| {
-            entry
-                .source
-                .upgrade()
-                .is_some_and(|cell| !cell.has_stable_transcript_height())
-        })
-    }
-
     pub(super) fn begin_frame(&mut self, viewport_height: u16) {
         self.viewport_height = viewport_height;
         self.trim_to_viewport();

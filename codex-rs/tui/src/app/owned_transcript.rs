@@ -1348,7 +1348,10 @@ impl App {
         if let TuiEvent::Mouse(mouse) = event {
             let composer_ready = self.chat_widget.prepare_composer_mouse(*mouse);
             // Apply wheel bursts against painted geometry and schedule their accumulated movement.
-            let wheel_ready = is_vertical_wheel && {
+            let wheel_ready = matches!(
+                mouse.kind,
+                MouseEventKind::ScrollUp | MouseEventKind::ScrollDown | MouseEventKind::ScrollLeft | MouseEventKind::ScrollRight
+            ) && {
                 let passive = self
                     .conversation_frame
                     .side_pane()
@@ -1436,11 +1439,20 @@ impl App {
         }
         // Raw pastes can arrive as thousands of Char/Enter/Tab events. Honor the composer's
         // paste batching instead of rendering the entire screen before each buffered key.
-        // Keys owned by the transcript and non-text keys still need fresh geometry immediately.
+        // Plain scrolling uses painted geometry; selection and other actions refresh immediately.
         if let TuiEvent::Key(key) = event
             && key.kind != KeyEventKind::Release
             // Route this key against the hint it arrived on, before refreshing geometry.
             && !self.chat_widget.interrupts_acknowledged_steer(*key)
+            && !(!self.transcript_view.has_active_interaction()
+                && !self.backtrack.overlay_preview_active
+                && ((key.modifiers.is_empty()
+                    && matches!(key.code, KeyCode::PageUp | KeyCode::PageDown))
+                    || crate::transcript_view::JumpTarget::from_key(*key).is_some())
+                && self.transcript_view.can_scroll_without_refresh(
+                    &self.transcript_cells,
+                    self.chat_widget.active_cell_transcript_key(),
+                ))
             && (!self.chat_widget.is_in_paste_burst()
                 || self.transcript_view.is_search_editing()
                 || self.transcript_view.is_activity_focused()

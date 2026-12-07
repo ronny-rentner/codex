@@ -203,7 +203,6 @@ impl TranscriptView {
         live_key: Option<ActiveCellTranscriptKey>,
     ) -> bool {
         !self.area.is_empty()
-            && !self.cache.has_mutable_source()
             && self.last_tail == cells.last().map(EntryKey::cell)
             && self.live_key.map(|(_, key)| key) == live_key
     }

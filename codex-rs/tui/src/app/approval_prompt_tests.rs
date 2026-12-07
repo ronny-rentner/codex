@@ -3,6 +3,54 @@
 use super::*;
 
 #[tokio::test]
+async fn declined_patch_refreshes_cached_fullscreen_and_overlay_content() -> Result<()> {
+    for owned in [false, true] {
+        let mut app = super::test_support::make_test_app().await;
+        let mut server = crate::start_embedded_app_server_for_picker(&app.config).await?;
+        app.local_settings.tui.collapse_turn_details = false;
+        let size = Size::new(100, 30);
+        let mut tui = crate::tui::test_support::make_test_tui_with_size(size)?;
+        tui.set_owned_screen(owned)?;
+        app.insert_history_cell(
+            &mut tui,
+            Box::new(
+                history_cell::new_patch_event(
+                    HashMap::from([(
+                        PathBuf::from("sample.txt"),
+                        crate::diff_model::FileChange::Add {
+                            content: "new content\n".into(),
+                        },
+                    )]),
+                    &app.config.cwd,
+                )
+                .with_activity_id("edit".into()),
+            ),
+        );
+        if !owned {
+            app.open_transcript_overlay(&mut tui);
+        }
+        app.handle_tui_event(&mut tui, &mut server, TuiEvent::Draw).await?;
+        let screen_text = |tui: &tui::Tui| {
+            tui.terminal.previous_buffer().content.iter()
+                .map(|cell| cell.symbol())
+                .collect::<String>()
+        };
+        assert!(screen_text(&tui).contains("new content"));
+        assert!(!screen_text(&tui).contains("Edit declined"));
+
+        app.show_declined_file_change(&mut tui, app.chat_widget.thread_id(), "edit")?;
+        app.handle_tui_event(&mut tui, &mut server, TuiEvent::Draw).await?;
+        let declined = screen_text(&tui);
+        assert!(declined.contains("Edit declined"), "{declined}");
+        assert!(declined.contains("new content"), "{declined}");
+        app.close_transcript_overlay(&mut tui);
+        tui.set_owned_screen(false)?;
+        server.shutdown().await?;
+    }
+    Ok(())
+}
+
+#[tokio::test]
 async fn patch_approval_updates_retained_history_after_other_activity() -> Result<()> {
     use codex_app_server_protocol::FileUpdateChange;
     use codex_app_server_protocol::ItemCompletedNotification;

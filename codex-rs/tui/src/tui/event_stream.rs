@@ -30,6 +30,7 @@ use std::task::Poll;
 use crossterm::event::Event;
 use tokio::sync::broadcast;
 use tokio::sync::watch;
+use tokio::time::Instant;
 use tokio_stream::Stream;
 use tokio_stream::wrappers::BroadcastStream;
 use tokio_stream::wrappers::WatchStream;
@@ -218,7 +219,7 @@ pub struct TuiEventStream<S: EventSource + Default + Unpin = CrosstermEventSourc
     draw_stream: BroadcastStream<()>,
     resume_stream: WatchStream<()>,
     terminal_focused: Arc<AtomicBool>,
-    poll_draw_first: bool,
+    input_started_at: Option<Instant>,
     pub(crate) dialog_status: crate::terminal_program_status::DialogStatus,
     pub(crate) coalesce_divider_drags: bool,
     #[cfg(unix)]
@@ -241,7 +242,7 @@ impl<S: EventSource + Default + Unpin> TuiEventStream<S> {
             draw_stream: BroadcastStream::new(draw_rx),
             resume_stream,
             terminal_focused,
-            poll_draw_first: false,
+            input_started_at: None,
             dialog_status: Default::default(),
             coalesce_divider_drags: false,
             #[cfg(unix)]
@@ -407,27 +408,22 @@ impl<S: EventSource + Default + Unpin> Stream for TuiEventStream<S> {
     type Item = TuiEvent;
 
     fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
-        // approximate fairness + no starvation via round-robin.
-        let draw_first = self.poll_draw_first;
-        self.poll_draw_first = !self.poll_draw_first;
-
-        if draw_first {
-            if let Poll::Ready(event) = self.poll_draw_event(cx) {
-                return Poll::Ready(event);
-            }
-            if let Poll::Ready(event) = self.poll_crossterm_event(cx) {
-                return Poll::Ready(event);
-            }
-        } else {
-            if let Poll::Ready(event) = self.poll_crossterm_event(cx) {
-                return Poll::Ready(event);
-            }
+        // Drain queued input within one frame interval instead of paying for a repaint per event.
+        if self
+            .input_started_at
+            .is_some_and(|started| started.elapsed() >= super::TARGET_FRAME_INTERVAL)
+        {
+            self.input_started_at = None;
             if let Poll::Ready(event) = self.poll_draw_event(cx) {
                 return Poll::Ready(event);
             }
         }
-
-        Poll::Pending
+        if let Poll::Ready(event) = self.poll_crossterm_event(cx) {
+            self.input_started_at.get_or_insert_with(Instant::now);
+            return Poll::Ready(event);
+        }
+        self.input_started_at = None;
+        self.poll_draw_event(cx)
     }
 }
 
@@ -687,6 +683,45 @@ mod tests {
         }
 
         assert!(saw_draw && saw_key, "expected both draw and key events");
+    }
+
+    #[tokio::test(flavor = "current_thread", start_paused = true)]
+    async fn wheel_burst_preserves_every_event_without_a_repaint_between_each() {
+        let (broker, handle, draw_tx, draw_rx, terminal_focused) = setup();
+        let mut stream = make_stream(broker, draw_rx, terminal_focused);
+        let wheel = MouseEvent {
+            kind: MouseEventKind::ScrollUp,
+            column: 10,
+            row: 5,
+            modifiers: KeyModifiers::NONE,
+        };
+        for _ in 0..100 {
+            handle.send(Ok(Event::Mouse(wheel)));
+        }
+        let key = KeyEvent::new(KeyCode::Char('a'), KeyModifiers::NONE);
+        handle.send(Ok(Event::Key(key)));
+        draw_tx.send(()).unwrap();
+
+        for _ in 0..100 {
+            assert!(matches!(stream.next().await, Some(TuiEvent::Mouse(event)) if event == wheel));
+        }
+        assert!(matches!(stream.next().await, Some(TuiEvent::Key(event)) if event == key));
+        assert!(matches!(stream.next().await, Some(TuiEvent::Draw)));
+    }
+
+    #[tokio::test(flavor = "current_thread", start_paused = true)]
+    async fn continuous_input_yields_to_drawing_after_one_frame_interval() {
+        let (broker, handle, draw_tx, draw_rx, terminal_focused) = setup();
+        let mut stream = make_stream(broker, draw_rx, terminal_focused);
+        let key = KeyEvent::new(KeyCode::Char('a'), KeyModifiers::NONE);
+        handle.send(Ok(Event::Key(key)));
+        handle.send(Ok(Event::Key(key)));
+        draw_tx.send(()).unwrap();
+
+        assert!(matches!(stream.next().await, Some(TuiEvent::Key(event)) if event == key));
+        tokio::time::advance(super::super::TARGET_FRAME_INTERVAL).await;
+        assert!(matches!(stream.next().await, Some(TuiEvent::Draw)));
+        assert!(matches!(stream.next().await, Some(TuiEvent::Key(event)) if event == key));
     }
 
     #[tokio::test(flavor = "current_thread")]

@@ -32,14 +32,23 @@ impl App {
 
     fn mark_file_change_declined(&mut self, tui: &mut tui::Tui, id: &str) -> Result<bool> {
         let activity_id = format!("patch:{id}");
-        let changed = self.transcript_cells.iter().rev().any(|cell| {
-            cell.as_any()
-                .downcast_ref::<history_cell::PatchHistoryCell>()
-                .is_some_and(|patch| patch.mark_declined(&activity_id))
+        let replacement = self.transcript_cells.iter().enumerate().rev().find_map(|(index, cell)| {
+            let patch = cell.as_any().downcast_ref::<history_cell::PatchHistoryCell>()?;
+            patch.declined_copy(&activity_id).map(|patch| (index, patch))
         });
-        if !changed {
+        let Some((index, replacement)) = replacement else {
             return Ok(false);
+        };
+        let replacement: Arc<dyn HistoryCell> = Arc::new(replacement);
+        self.native_history
+            .consolidate(&self.transcript_cells[index..index + 1], &replacement);
+        self.transcript_view
+            .replace_range(&self.transcript_cells, index..index + 1, &replacement);
+        if let Some(Overlay::Transcript(transcript)) = &mut self.overlay {
+            transcript.consolidate_cells(index..index + 1, replacement.clone());
+            tui.frame_requester().schedule_frame();
         }
+        self.transcript_cells[index] = replacement;
         if tui.is_owned_screen() {
             tui.frame_requester().schedule_frame();
             return Ok(false);

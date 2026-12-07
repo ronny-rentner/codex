@@ -239,6 +239,38 @@ fn approval_waits_until_draft_is_empty_even_after_typing_stops() {
 }
 
 #[test]
+fn approval_waits_while_answering_async_question() {
+    let (tx, _rx) = unbounded_channel();
+    let mut pane = test_pane_with_disable_paste_burst(
+        AppEventSender::new(tx),
+        /*disable_paste_burst*/ true,
+    );
+    pane.set_approval_prompt_mode(codex_config::types::ApprovalPromptMode::WhenInputEmpty);
+    pane.push_async_questions(
+        "message",
+        &[codex_protocol::items::AsyncUserInputQuestion {
+            title: "Which way?".into(),
+            options: Some(vec!["Left".into(), "Right".into()]),
+        }],
+    );
+    pane.question_editor().set_expanded(true);
+    for ch in "unfinished answer".chars() {
+        pane.handle_key_event(KeyCode::Char(ch).into());
+    }
+    pane.push_approval_request(exec_request(), &Features::default());
+    pane.pre_draw_tick_at(Instant::now() + PROMPT_TYPING_IDLE_DELAY);
+    assert!(!pane.has_active_modal());
+    assert!(pane.has_pending_approval());
+    assert!(render_snapshot(&pane, Rect::new(0, 0, 80, 20)).contains("unfinished answer"));
+
+    assert!(pane.toggle_pending_approval());
+    assert!(pane.has_active_modal());
+    assert!(pane.toggle_pending_approval());
+    pane.handle_key_event(KeyCode::Char('!').into());
+    assert!(render_snapshot(&pane, Rect::new(0, 0, 80, 20)).contains("unfinished answer!"));
+}
+
+#[test]
 fn pending_approval_modes_cover_all_approval_kinds_and_remote_dismissal() {
     let thread_id = codex_protocol::ThreadId::new();
     let requests = [

@@ -6,19 +6,17 @@ use crate::terminal_hyperlinks::TerminalHyperlink;
 use crate::terminal_hyperlinks::adaptive_wrap_hyperlink_lines;
 use codex_ansi_escape::ansi_escape;
 use codex_utils_path_uri::LegacyAppPathString;
-use std::sync::atomic::AtomicBool;
-use std::sync::atomic::Ordering;
 
 #[cfg(test)]
 #[path = "patches_tests.rs"]
 mod tests;
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct PatchHistoryCell {
     activity_id: String,
     changes: HashMap<PathBuf, FileChange>,
     cwd: PathBuf,
-    declined: AtomicBool,
+    declined: bool,
 }
 
 impl PatchHistoryCell {
@@ -27,14 +25,19 @@ impl PatchHistoryCell {
         self
     }
 
-    pub(crate) fn mark_declined(&self, activity_id: &str) -> bool {
-        self.activity_id == activity_id && !self.declined.swap(true, Ordering::Relaxed)
+    pub(crate) fn declined_copy(&self, activity_id: &str) -> Option<Self> {
+        if self.activity_id != activity_id || self.declined {
+            return None;
+        }
+        Some(Self {
+            declined: true,
+            ..self.clone()
+        })
     }
 
     fn diff_summary(&self, width: u16, preview_lines: Option<usize>) -> Vec<HyperlinkLine> {
         let header = self
             .declined
-            .load(Ordering::Relaxed)
             .then(|| "✘ Edit declined".red().bold().into());
         crate::diff_render::create_diff_summary_with_header(
             &self.changes,
@@ -47,12 +50,8 @@ impl PatchHistoryCell {
 }
 
 impl HistoryCell for PatchHistoryCell {
-    fn has_stable_transcript_height(&self) -> bool {
-        false
-    }
-
     fn tool_call_labels(&self) -> Vec<String> {
-        let verb = if self.declined.load(Ordering::Relaxed) {
+        let verb = if self.declined {
             "Declined edits to"
         } else {
             "Edited"
@@ -105,7 +104,7 @@ pub(crate) fn new_patch_event(
         activity_id: format!("patch:{}", uuid::Uuid::new_v4()),
         changes,
         cwd: cwd.to_path_buf(),
-        declined: AtomicBool::new(false),
+        declined: false,
     }
 }
 

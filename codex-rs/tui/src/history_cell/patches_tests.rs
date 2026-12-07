@@ -13,12 +13,14 @@ fn patch_previews_show_the_edit_and_its_outcome_in_every_transcript_view() {
         Path::new("."),
     )
     .with_activity_id("edit".into());
-    assert!(patch.mark_declined("patch:edit"));
+    let declined = patch.declined_copy("patch:edit").unwrap();
+    assert!(!Text::from(patch.display_lines(80)).to_string().contains("Edit declined"));
+    assert!(declined.declined_copy("patch:edit").is_none());
     for lines in [
-        patch.display_lines(80),
-        visible_lines(patch.compact_hyperlink_lines(80)),
-        visible_lines(patch.transcript_hyperlink_lines(80)),
-        patch.raw_lines(),
+        declined.display_lines(80),
+        visible_lines(declined.compact_hyperlink_lines(80)),
+        visible_lines(declined.transcript_hyperlink_lines(80)),
+        declined.raw_lines(),
     ] {
         let text = Text::from(lines).to_string();
         assert!(text.contains("Edit declined"), "{text}");

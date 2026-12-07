@@ -451,6 +451,8 @@ impl App {
                 mouse.kind,
                 crossterm::event::MouseEventKind::ScrollUp
                     | crossterm::event::MouseEventKind::ScrollDown
+                    | crossterm::event::MouseEventKind::ScrollLeft
+                    | crossterm::event::MouseEventKind::ScrollRight
             )) || matches!(&event, TuiEvent::Key(key) if !t.has_active_interaction()
                 && (self.keymap.pager.scroll_up.is_pressed(*key)
                     || self.keymap.pager.scroll_down.is_pressed(*key)
