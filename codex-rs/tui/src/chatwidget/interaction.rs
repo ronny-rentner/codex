@@ -706,10 +706,6 @@ impl ChatWidget {
             && self.bottom_pane.preedit_input_enabled()
     }
 
-    pub(crate) fn dismiss_preedit(&mut self) -> bool {
-        self.bottom_pane.dismiss_preedit()
-    }
-
     pub(crate) fn handle_preedit(&mut self, text: String) {
         if !text.is_empty() {
             self.cancel_startup_submission();
