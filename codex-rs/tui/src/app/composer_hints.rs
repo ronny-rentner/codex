@@ -5,7 +5,8 @@ use crate::terminal_hyperlinks::HyperlinkLine;
 
 impl App {
     pub(super) fn composer_hint(&self, width: u16) -> Option<HyperlinkLine> {
-        if !self.chat_widget.no_modal_or_popup_active()
+        if self.local_settings.tui.usage_notice != codex_config::types::UsageNoticeMode::Normal
+            || !self.chat_widget.no_modal_or_popup_active()
             || !self.transcript_view.is_following()
             || self.transcript_view.has_active_interaction()
             || self.backtrack.primed

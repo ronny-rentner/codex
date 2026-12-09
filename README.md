@@ -21,6 +21,7 @@ Compared with upstream [`rust-v0.174.0`](https://github.com/openai/codex/tree/ru
 - **Configurable command center:** Adds `features.command_center`, allowing the agents overview and its entry points to be disabled. It remains enabled by default.
 - **Disable Code Mode:** Allows direct tool use when Code Mode wastes tokens or makes the model inefficient. Set `features.code_mode` and `features.code_mode_only` to `false`, even when model metadata would enable Code Mode.
 - **Configurable animations:** Control status shimmer and pulsing activity indicators through `tui.effects.shimmer`. Both are disabled by default.
+- **Configurable composer notices:** Toggle the fullscreen Back to bottom control and choose normal, hidden, or compact usage-limit notices through [`/config` → Appearance](docs/config.md#composer-notices).
 
 ### Bug fixes
 

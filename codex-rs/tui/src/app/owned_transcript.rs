@@ -100,6 +100,7 @@ pub(super) struct PreparedConversation {
     transcript_width: u16,
     composer: Option<ComposerState>,
     composer_hint: Option<HyperlinkLine>,
+    usage_notice: Option<ratatui::text::Line<'static>>,
     latest_navigation: &'static str,
     motion: MotionMode,
     now: Instant,
@@ -236,6 +237,7 @@ impl App {
         let chat_widget = &self.chat_widget;
         let transcript_width = chat_widget.history_wrap_width(width);
         let view = &mut self.transcript_view;
+        view.show_follow_control = self.local_settings.tui.show_follow_control;
         view.mouse_scroll_speed = self.local_settings.tui.mouse_scroll_speed.unwrap_or(1.0);
         view.copy_on_select = self.local_settings.copy_on_select();
         view.copy_on_select_clear_selection =
@@ -886,6 +888,10 @@ impl App {
             transcript_width,
             composer,
             composer_hint,
+            usage_notice: (self.local_settings.tui.usage_notice
+                == codex_config::types::UsageNoticeMode::BottomLine)
+                .then(|| self.chat_widget.usage_notice(transcript_width))
+                .flatten(),
             latest_navigation,
             motion,
             now,
@@ -960,6 +966,7 @@ impl App {
                 CommandPopupPlacement::Overlay
             },
             working_tip,
+            usage_notice: prepared.usage_notice.as_ref(),
             ..Default::default()
         };
         let bottom = chat_widget.bottom_pane_renderable(ComposerRenderOptions {

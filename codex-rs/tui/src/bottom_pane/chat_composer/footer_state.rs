@@ -9,6 +9,7 @@
 //! A pending quit contributes a derived release hint without changing stored footer state.
 //! Warning notices use the passive hint row, including while typing, and yield to input controls.
 //! Pending approvals have their own notice and shortcut alongside warnings.
+//! Compact usage notices share the passive hint row with warnings.
 //! Only the two base composer modes opt into fresh-thread decoration; queries and help do not.
 //! Shortcut help occupies the space above the composer and keeps its close hint on the final row.
 //! Passive transcript hints retain the shortcuts entry when it fits beside the complete hint.
@@ -86,6 +87,7 @@ pub(crate) struct ComposerRenderOptions<'a> {
     pub(crate) working_tip: Option<&'a crate::turn_tip::TurnTip>,
     pub(crate) warning_count: usize,
     pub(crate) approval_count: usize,
+    pub(crate) usage_notice: Option<&'a Line<'static>>,
     pub(crate) textarea_right_reserve: u16,
     /// Part of the text reserve that must also stay outside the painted surface.
     pub(crate) surface_right_reserve: u16,
@@ -351,9 +353,11 @@ impl super::ChatComposer {
         footer: &TranscriptFooter,
         warning_area: Option<Rect>,
         approval_area: Option<Rect>,
+        usage_area: Option<Rect>,
     ) {
         let hint_area = before_notice(hint_area, warning_area);
         let hint_area = before_notice(hint_area, approval_area);
+        let hint_area = before_notice(hint_area, usage_area);
         if hint_area.is_empty() {
             return;
         }

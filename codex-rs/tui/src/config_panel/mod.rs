@@ -17,6 +17,7 @@ pub(crate) use render::reasoning_summary;
 pub(crate) use render::resume_directory;
 pub(crate) use render::right_click_paste;
 pub(crate) use render::session_picker_layout;
+pub(crate) use render::usage_notice_mode;
 pub(crate) use toggle::ConfigPreference;
 pub(crate) use toggle::ConfigToggle;
 
@@ -71,6 +72,7 @@ pub(crate) enum ConfigEditor {
     RightClickPaste,
     NotificationCondition,
     ApprovalPromptMode,
+    UsageNotice,
 }
 
 #[derive(Clone, Copy)]
@@ -209,6 +211,12 @@ impl ConfigEditor {
                 codex_config::types::ApprovalPromptMode::Manual => "Manual",
             }
             .to_string(),
+            Self::UsageNotice => match tui.usage_notice {
+                codex_config::types::UsageNoticeMode::Normal => "Normal",
+                codex_config::types::UsageNoticeMode::Off => "Off",
+                codex_config::types::UsageNoticeMode::BottomLine => "Bottom line",
+            }
+            .to_string(),
             Self::Effects | Self::StatusLine | Self::TerminalTitle | Self::Keyboard => {
                 "Configure".to_string()
             }
@@ -327,6 +335,13 @@ fn settings(tui: &Tui, status: ConfigPanelStatus) -> Vec<ConfigSetting> {
                 setting: ConfigToggle::Tips,
                 enabled: ConfigToggle::Tips.enabled(tui),
             },
+        },
+        ConfigSetting {
+            section: ConfigSection::Appearance,
+            label: "Usage-limit notice",
+            description: "Show the normal notice, hide it, or use compact text beside warnings",
+            keywords: "quota rate limits reset status warning usage_notice",
+            value: ConfigEditor::UsageNotice.value(tui, status),
         },
         ConfigSetting {
             section: ConfigSection::Appearance,
@@ -498,6 +513,16 @@ fn settings(tui: &Tui, status: ConfigPanelStatus) -> Vec<ConfigSetting> {
         },
     ];
     if status.transcript_mode.is_owned() {
+        settings.push(ConfigSetting {
+            section: ConfigSection::Appearance,
+            label: "Back to bottom",
+            description: "Show the clickable arrow above the input when scrolled up",
+            keywords: "fullscreen transcript scroll follow return latest show_follow_control",
+            value: ConfigSettingValue::Toggle {
+                setting: ConfigToggle::FollowControl,
+                enabled: ConfigToggle::FollowControl.enabled(tui),
+            },
+        });
         settings.push(ConfigSetting {
             section: ConfigSection::Sessions,
             label: "Collapse turn details",

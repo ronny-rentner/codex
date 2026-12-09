@@ -23,6 +23,26 @@ While an approval is pending, the activity line shows **⚠ Awaiting approval**.
 approval_prompt_mode = "manual"
 ```
 
+## Composer notices
+
+Under `/config` → **Appearance**, **Back to bottom** controls the clickable arrow above the fullscreen input. It is enabled by default.
+
+**Usage-limit notice** offers three choices:
+
+- **Normal** (default): the full notice above the input.
+- **Off**: hide the notice.
+- **Bottom line**: compact text such as “13 % of weekly left” beside the warnings.
+
+Changes apply immediately. For example, hide the arrow and use the compact quota notice:
+
+```toml
+[tui]
+show_follow_control = false
+usage_notice = "bottom_line" # "normal", "off", or "bottom_line"
+```
+
+The existing return-to-latest keyboard hint and `/status` remain available.
+
 ## Lifecycle hooks
 
 Admins can set top-level `allow_managed_hooks_only = true` in

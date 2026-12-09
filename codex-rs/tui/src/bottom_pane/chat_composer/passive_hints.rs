@@ -28,6 +28,7 @@ enum Kind {
     Goal,
     Ide,
     Context,
+    Usage,
     Warning,
     Approval,
 }
@@ -183,7 +184,7 @@ impl Hints {
             }
         }
         for kind in [
-            Approval, Action, Side, Shell, Vim, Plan, Interrupt, Goal, Ide, Warning, Context, SideNav,
+            Approval, Action, Side, Shell, Vim, Plan, Interrupt, Goal, Ide, Warning, Usage, Context, SideNav,
             AgentName, Agents, Shortcuts,
         ] {
             if !overflow[kind.row(two)] {
@@ -452,12 +453,13 @@ impl ChatComposer {
         }
         let show_warning = self.show_warning_notice(options);
         let show_approval = self.show_approval_notice(options);
+        let show_usage = options.usage_notice.is_some() && self.show_passive_notice(options);
         if !self.footer.status_line_enabled
             && !self.footer.context_window_hidden
             && self.footer.side_conversation_context_label.is_none()
             && !self.is_bang_shell_command()
         {
-            if hints.labels.is_empty() && !show_warning && !show_approval {
+            if hints.labels.is_empty() && !show_warning && !show_approval && !show_usage {
                 // A lone context meter retains its existing inset and narrow-width clipping.
                 return None;
             }
@@ -468,6 +470,9 @@ impl ChatComposer {
                     self.footer.context_window_used_tokens,
                 )],
             );
+        }
+        if show_usage {
+            hints.add(Usage, options.usage_notice.cloned());
         }
         if show_warning {
             hints.add(Warning, self.warning_labels(options.warning_count));

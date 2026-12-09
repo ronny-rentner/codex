@@ -91,6 +91,12 @@ impl ChatWidget {
                     crate::config_panel::approval_prompt_mode(&self.local_settings.tui, &keymap);
                 self.bottom_pane.show_selection_view(params);
             }
+            ConfigEditor::UsageNotice => {
+                let keymap = self.bottom_pane.list_keymap();
+                let params =
+                    crate::config_panel::usage_notice_mode(&self.local_settings.tui, &keymap);
+                self.bottom_pane.show_selection_view(params);
+            }
             ConfigEditor::NotificationCondition => {
                 let keymap = self.bottom_pane.list_keymap();
                 let params =
@@ -142,6 +148,7 @@ impl ChatWidget {
             ConfigToggle::AutomaticRecaps
             | ConfigToggle::CollapseTurnDetails
             | ConfigToggle::CopyOnSelectClearSelection
+            | ConfigToggle::FollowControl
             | ConfigToggle::Notifications
             | ConfigToggle::StartInVimMode
             | ConfigToggle::Tips => {}
@@ -185,6 +192,7 @@ impl ChatWidget {
                 ConfigToggle::AutomaticRecaps
                 | ConfigToggle::CollapseTurnDetails
                 | ConfigToggle::CopyOnSelectClearSelection
+                | ConfigToggle::FollowControl
                 | ConfigToggle::Notifications
                 | ConfigToggle::PasteDetection
                 | ConfigToggle::StartInVimMode

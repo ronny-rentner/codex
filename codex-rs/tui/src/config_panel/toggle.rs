@@ -10,6 +10,7 @@ use codex_config::types::ResumeCwdMode;
 use codex_config::types::RightClickPaste;
 use codex_config::types::SessionPickerViewMode;
 use codex_config::types::Tui;
+use codex_config::types::UsageNoticeMode;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ConfigToggle {
@@ -18,6 +19,7 @@ pub(crate) enum ConfigToggle {
     CollapseTurnDetails,
     ComposerStars,
     CopyOnSelectClearSelection,
+    FollowControl,
     Notifications,
     PasteDetection,
     StartInVimMode,
@@ -32,6 +34,7 @@ pub(crate) enum ConfigPreference {
         enabled: bool,
     },
     ApprovalPromptMode(ApprovalPromptMode),
+    UsageNotice(UsageNoticeMode),
     CopyOnSelect(CopyOnSelect),
     MouseScrollSpeed(f64),
     NotificationCondition(NotificationCondition),
@@ -50,6 +53,14 @@ impl ConfigPreference {
                     ApprovalPromptMode::Auto => "auto",
                     ApprovalPromptMode::WhenInputEmpty => "when_input_empty",
                     ApprovalPromptMode::Manual => "manual",
+                }),
+            },
+            Self::UsageNotice(mode) => ConfigEdit::SetPath {
+                segments: vec!["tui".into(), "usage_notice".into()],
+                value: toml_edit::value(match mode {
+                    UsageNoticeMode::Normal => "normal",
+                    UsageNoticeMode::Off => "off",
+                    UsageNoticeMode::BottomLine => "bottom_line",
                 }),
             },
             Self::CopyOnSelect(mode) => ConfigEdit::SetPath {
@@ -94,6 +105,7 @@ impl ConfigPreference {
             Self::ApprovalPromptMode(_) => {
                 target.approval_prompt_mode = source.approval_prompt_mode
             }
+            Self::UsageNotice(_) => target.usage_notice = source.usage_notice,
             Self::CopyOnSelect(_) => target.copy_on_select = source.copy_on_select,
             Self::MouseScrollSpeed(_) => target.mouse_scroll_speed = source.mouse_scroll_speed,
             Self::NotificationCondition(_) => {
@@ -124,6 +136,7 @@ impl ConfigToggle {
             Self::AutomaticRecaps => ("auto_recap", enabled),
             Self::CollapseTurnDetails => ("collapse_turn_details", enabled),
             Self::CopyOnSelectClearSelection => ("copy_on_select_clear_selection", enabled),
+            Self::FollowControl => ("show_follow_control", enabled),
             Self::PasteDetection => ("disable_paste_burst", !enabled),
             Self::StartInVimMode => ("vim_mode_default", enabled),
             Self::StatusLineColors => ("status_line_use_colors", enabled),
@@ -142,6 +155,7 @@ impl ConfigToggle {
             Self::CollapseTurnDetails => tui.collapse_turn_details,
             Self::ComposerStars => tui.effects.starfield,
             Self::CopyOnSelectClearSelection => tui.copy_on_select_clear_selection,
+            Self::FollowControl => tui.show_follow_control,
             Self::Notifications => !matches!(
                 tui.notification_settings.notifications,
                 Notifications::Enabled(false)
@@ -165,6 +179,7 @@ impl ConfigToggle {
             Self::CopyOnSelectClearSelection => {
                 target.copy_on_select_clear_selection = source.copy_on_select_clear_selection;
             }
+            Self::FollowControl => target.show_follow_control = source.show_follow_control,
             Self::Notifications => {
                 target.notification_settings.notifications =
                     source.notification_settings.notifications.clone();

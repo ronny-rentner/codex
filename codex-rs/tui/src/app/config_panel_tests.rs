@@ -234,6 +234,84 @@ async fn mouse_scroll_speed_save_updates_local_settings_and_config_file() -> Res
 }
 
 #[tokio::test]
+async fn usage_notice_modes_save_and_change_placement() -> Result<()> {
+    use codex_config::types::UsageNoticeMode;
+
+    let mut app = Box::pin(make_test_app()).await;
+    let mut tui = crate::tui::test_support::make_test_tui()?;
+    tui.set_owned_screen(/*owned*/ true)?;
+    let size = Size::new(/*width*/ 160, /*height*/ 16);
+    app.insert_history_cell(
+        &mut tui,
+        Box::new(history_cell::new_warning_event("Sample warning".into())),
+    );
+    app.chat_widget.on_rate_limit_snapshot(Some(serde_json::from_value(
+        serde_json::json!({"secondary": {"usedPercent": 87, "windowDurationMins": 10080}}),
+    )?));
+    app.render_owned_transcript(&mut tui, size)?;
+    let screen = crate::app::owned_transcript::tests::buffer_text(tui.terminal.previous_buffer());
+    assert!(screen.contains("weekly limit: 13% left"), "{screen}");
+
+    for (mode, value) in [
+        (UsageNoticeMode::BottomLine, "bottom_line"),
+        (UsageNoticeMode::Off, "off"),
+        (UsageNoticeMode::Normal, "normal"),
+    ] {
+        app.save_config_preference(&mut tui, ConfigPreference::UsageNotice(mode))
+            .await;
+        app.render_owned_transcript(&mut tui, size)?;
+        let screen = crate::app::owned_transcript::tests::buffer_text(tui.terminal.previous_buffer());
+        assert_eq!(screen.contains("weekly limit: 13% left"), mode == UsageNoticeMode::Normal, "{screen}");
+        assert_eq!(screen.contains("13 % of weekly left"), mode == UsageNoticeMode::BottomLine, "{screen}");
+        assert!(screen.contains("1 warning"), "{screen}");
+        if mode == UsageNoticeMode::BottomLine {
+            assert!(screen.lines().any(|line| line.contains("13 % of weekly left") && line.contains("1 warning")), "{screen}");
+        }
+        let saved: toml::Value = toml::from_str(&std::fs::read_to_string(
+            &app.local_settings.user_config_path,
+        )?)?;
+        assert_eq!(saved["tui"]["usage_notice"].as_str(), Some(value));
+    }
+    tui.set_owned_screen(/*owned*/ false)?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn follow_control_toggle_preserves_return_to_latest_footer() -> Result<()> {
+    let mut app = Box::pin(make_test_app()).await;
+    let mut tui = crate::tui::test_support::make_test_tui()?;
+    tui.set_owned_screen(/*owned*/ true)?;
+    let size = Size::new(/*width*/ 120, /*height*/ 16);
+    app.insert_history_cell(
+        &mut tui,
+        Box::new(history_cell::PlainHistoryCell::new(
+            (0..40).map(|row| format!("row {row}").into()).collect(),
+        )),
+    );
+    app.render_owned_transcript(&mut tui, size)?;
+    app.transcript_view.scroll(&app.transcript_cells, /*rows*/ -10);
+    app.render_owned_transcript(&mut tui, size)?;
+    let screen = crate::app::owned_transcript::tests::buffer_text(tui.terminal.previous_buffer());
+    assert!(screen.contains("Back to bottom"), "{screen}");
+    for enabled in [false, true] {
+        app.save_config_preference(&mut tui, ConfigPreference::Toggle {
+            setting: ConfigToggle::FollowControl,
+            enabled,
+        }).await;
+        app.render_owned_transcript(&mut tui, size)?;
+        let screen = crate::app::owned_transcript::tests::buffer_text(tui.terminal.previous_buffer());
+        assert_eq!(screen.contains("Back to bottom"), enabled, "{screen}");
+        assert!(screen.contains("enter/esc latest"), "{screen}");
+        let saved: toml::Value = toml::from_str(&std::fs::read_to_string(
+            &app.local_settings.user_config_path,
+        )?)?;
+        assert_eq!(saved["tui"]["show_follow_control"].as_bool(), Some(enabled));
+    }
+    tui.set_owned_screen(/*owned*/ false)?;
+    Ok(())
+}
+
+#[tokio::test]
 async fn effects_editor_refresh_preserves_pending_toggles() -> Result<()> {
     let (mut app, mut rx, _ops) = crate::app::tests::make_test_app_with_channels().await;
     let mut tui = crate::tui::test_support::make_test_tui()?;

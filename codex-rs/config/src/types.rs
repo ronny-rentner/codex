@@ -942,6 +942,16 @@ pub enum ApprovalPromptMode {
     Manual,
 }
 
+/// Where the remaining usage-limit notice appears.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, JsonSchema, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum UsageNoticeMode {
+    #[default]
+    Normal,
+    Off,
+    BottomLine,
+}
+
 /// Collection of settings that are specific to the TUI.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default, JsonSchema)]
 #[schemars(deny_unknown_fields)]
@@ -988,6 +998,14 @@ pub struct Tui {
     /// Defaults to `true`; this does not control compatibility errors or version status.
     #[serde(default = "default_true")]
     pub show_server_version_notice: bool,
+
+    /// Show the clickable Back to bottom control above the fullscreen composer. Defaults to `true`.
+    #[serde(default = "default_true")]
+    pub show_follow_control: bool,
+
+    /// Usage-limit notice: `normal` above the input, `off`, or compact `bottom_line`. Defaults to `normal`.
+    #[serde(default)]
+    pub usage_notice: UsageNoticeMode,
 
     /// Generate automatic conversation recaps when the terminal is unfocused.
     /// Defaults to `true`. Disabling this leaves `/recap` available on demand.

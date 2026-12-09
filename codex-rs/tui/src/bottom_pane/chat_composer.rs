@@ -4861,6 +4861,19 @@ impl ChatComposer {
         };
         let approval_area = approval_notice.as_ref().map(|(area, _)| *area);
         let mut painted_approval = approval_area;
+        let usage_notice = if !options.unfocused && passive.is_none() && self.show_passive_notice(options) {
+            let area = passive_hints::before_notice(transcript_hint_area, warning_area);
+            let area = passive_hints::before_notice(area, approval_area);
+            passive_hints::notice_layout(area, options, |budget| {
+                options
+                    .usage_notice
+                    .cloned()
+                    .filter(|line| line.width() <= usize::from(budget))
+            })
+        } else {
+            None
+        };
+        let usage_area = usage_notice.as_ref().map(|(area, _)| *area);
         match (options.footer, passive) {
             _ if options.unfocused => {}
             (_, Some(hints)) => {
@@ -4874,6 +4887,7 @@ impl ChatComposer {
                     footer,
                     warning_area,
                     approval_area,
+                    usage_area,
                 );
             }
             (None, None) if self.shortcuts_above_composer(options) => {
@@ -4885,6 +4899,7 @@ impl ChatComposer {
             (None, None) => {
                 let hint_rect = passive_hints::before_notice(footer_rect, warning_area);
                 let hint_rect = passive_hints::before_notice(hint_rect, approval_area);
+                let hint_rect = passive_hints::before_notice(hint_rect, usage_area);
                 if let Some(input) = self.draft.textarea.vim_query() {
                     input.render(inset_footer_hint_area(hint_rect), buf);
                 } else if let Some(line) = self.history_search_footer_line() {
@@ -4986,6 +5001,9 @@ impl ChatComposer {
         }
         if let Some((warning_area, line)) = warning_notice {
             line.render(warning_area, buf);
+        }
+        if let Some((area, line)) = usage_notice {
+            line.render(area, buf);
         }
         if let Some(selection) = options.rendered_selection
             && !self.popup_active()

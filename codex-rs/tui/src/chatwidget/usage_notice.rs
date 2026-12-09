@@ -13,6 +13,7 @@ use chrono::Local;
 use codex_app_server_protocol::CreditsSnapshot;
 use codex_app_server_protocol::RateLimitSnapshot;
 use codex_app_server_protocol::RateLimitWindow;
+use codex_config::types::UsageNoticeMode;
 use codex_protocol::account::PlanType;
 use ratatui::text::Line;
 
@@ -171,11 +172,31 @@ pub(super) fn warning_threshold(plan_type: Option<PlanType>, window_minutes: Opt
 
 impl ChatWidget {
     pub(crate) fn usage_notice(&self, width: u16) -> Option<Line<'static>> {
-        if self.has_applicable_backend_banner()
+        if self.local_settings.tui.usage_notice == UsageNoticeMode::Off
+            || self.has_applicable_backend_banner()
             || self.codex_rate_limit_reached_type.is_some()
             || self.codex_spend_control_reached == Some(true)
         {
             return None;
+        }
+        if self.local_settings.tui.usage_notice == UsageNoticeMode::BottomLine {
+            let (window, secondary) = self.usage_notice_state.current()?;
+            let label = limit_label_for_window(window.window_duration_mins, secondary);
+            let remaining = if window.used_percent >= 100 {
+                "<1".to_string()
+            } else {
+                (100 - window.used_percent).to_string()
+            };
+            let style = crate::style::warning_notice_style();
+            return Some(
+                Line::from(format!("{remaining} % of {label} left")).style(
+                    if window.used_percent >= 90 {
+                        style.bold()
+                    } else {
+                        style
+                    },
+                ),
+            );
         }
         self.usage_notice_state
             .line(width, Local::now(), self.clock_format)

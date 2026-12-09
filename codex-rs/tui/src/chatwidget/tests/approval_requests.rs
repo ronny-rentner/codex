@@ -5,6 +5,57 @@ use super::*;
 use pretty_assertions::assert_eq;
 
 #[tokio::test]
+async fn approving_a_command_preserves_pending_enter_input() {
+    let (mut chat, mut events, _ops) = make_chatwidget_manual(None).await;
+    chat.thread_id = Some(ThreadId::new());
+    chat.bottom_pane
+        .set_approval_prompt_mode(codex_config::types::ApprovalPromptMode::WhenInputEmpty);
+    handle_turn_started(&mut chat, "turn");
+    chat.apply_external_edit("follow-up prompt".into());
+    let request = ExecApprovalRequestEvent {
+        kind: Default::default(),
+        call_id: "command".into(),
+        approval_id: Some("approval".into()),
+        turn_id: "turn".into(),
+        environment_id: None,
+        command: vec!["date".into()],
+        cwd: chat.config.cwd.clone(),
+        reason: None,
+        network_approval_context: None,
+        proposed_execpolicy_amendment: None,
+        proposed_network_policy_amendments: None,
+        additional_permissions: None,
+        available_decisions: None,
+    };
+    handle_exec_approval_request(&mut chat, "approval", request);
+    assert!(!chat.has_active_modal());
+    chat.handle_key_event(KeyCode::Enter.into());
+    assert!(chat.composer_is_empty());
+    assert!(render_bottom_popup(&chat, 80).contains("follow-up prompt"));
+
+    chat.toggle_pending_approval();
+    assert!(chat.has_active_modal());
+    chat.handle_key_event(KeyCode::Enter.into());
+    assert!(!chat.has_active_modal());
+    assert!(std::iter::from_fn(|| events.try_recv().ok()).any(|event| matches!(
+        event,
+        AppEvent::SubmitThreadOp {
+            op: AppCommand::ExecApproval {
+                decision: codex_app_server_protocol::CommandExecutionApprovalDecision::Accept,
+                ..
+            },
+            ..
+        }
+    )));
+    chat.dismiss_app_server_request(&ResolvedAppServerRequest::ExecApproval {
+        thread_id: chat.thread_id.unwrap().to_string(),
+        id: "approval".into(),
+    });
+    assert!(chat.composer_is_empty());
+    assert!(render_bottom_popup(&chat, 80).contains("follow-up prompt"));
+}
+
+#[tokio::test]
 async fn deferred_commands_keep_their_preview_until_execution_completes() {
     for (command, preview) in [("date", "date"), ("cat Cargo.toml", "Cargo.toml")] {
         let (mut chat, mut rx, _op_rx) = make_chatwidget_manual(None).await;

@@ -996,6 +996,9 @@
             "collaboration_modes": {
               "type": "boolean"
             },
+            "command_center": {
+              "type": "boolean"
+            },
             "command_sessions_world_state": {
               "type": "boolean"
             },
@@ -6036,6 +6039,11 @@
           "default": null,
           "description": "Preferred layout for resume/fork session picker results."
         },
+        "show_follow_control": {
+          "default": true,
+          "description": "Show the clickable Back to bottom control above the fullscreen composer. Defaults to `true`.",
+          "type": "boolean"
+        },
         "show_server_version_notice": {
           "default": true,
           "description": "Show informational notices about connected app server version differences. Defaults to `true`; this does not control compatibility errors or version status.",
@@ -6094,6 +6102,15 @@
           "default": null,
           "description": "Syntax highlighting theme name (kebab-case).\n\nWhen set, overrides automatic light/dark theme detection. Use `/theme` in the TUI or see `$CODEX_HOME/themes` for custom themes.",
           "type": "string"
+        },
+        "usage_notice": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/UsageNoticeMode"
+            }
+          ],
+          "default": "normal",
+          "description": "Usage-limit notice: `normal` above the input, `off`, or compact `bottom_line`. Defaults to `normal`."
         },
         "vim_mode_default": {
           "default": false,
@@ -8061,6 +8078,15 @@
         }
       ]
     },
+    "UsageNoticeMode": {
+      "description": "Where the remaining usage-limit notice appears.",
+      "enum": [
+        "normal",
+        "off",
+        "bottom_line"
+      ],
+      "type": "string"
+    },
     "Verbosity": {
       "description": "Controls output length/detail on GPT-5 models via the Responses API. Serialized with lowercase values to match the OpenAI API.",
       "enum": [
@@ -8491,6 +8517,9 @@
           "type": "boolean"
         },
         "collaboration_modes": {
+          "type": "boolean"
+        },
+        "command_center": {
           "type": "boolean"
         },
         "command_sessions_world_state": {

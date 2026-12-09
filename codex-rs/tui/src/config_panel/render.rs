@@ -291,6 +291,49 @@ pub(crate) fn approval_prompt_mode(
     }
 }
 
+pub(crate) fn usage_notice_mode(
+    tui: &codex_config::types::Tui,
+    keymap: &ListKeymap,
+) -> SelectionViewParams {
+    use codex_config::types::UsageNoticeMode;
+
+    let modes = [
+        (
+            "Normal (default)",
+            "Full notice above the input",
+            UsageNoticeMode::Normal,
+        ),
+        ("Off", "Hide the usage-limit notice", UsageNoticeMode::Off),
+        (
+            "Bottom line",
+            "Compact text beside warnings",
+            UsageNoticeMode::BottomLine,
+        ),
+    ];
+    SelectionViewParams {
+        title: Some("Usage-limit notice".into()),
+        footer_hint: Some(picker_hint_line_for_keymap(keymap)),
+        initial_selected_idx: modes.iter().position(|(_, _, mode)| *mode == tui.usage_notice),
+        allow_input_when_disconnected: true,
+        items: modes
+            .into_iter()
+            .map(|(label, description, mode)| SelectionItem {
+                name: label.into(),
+                description: Some(description.into()),
+                is_current: mode == tui.usage_notice,
+                actions: vec![Box::new(move |tx| {
+                    tx.send(AppEvent::SaveConfigPreference(ConfigPreference::UsageNotice(
+                        mode,
+                    )));
+                })],
+                dismiss_on_select: true,
+                ..Default::default()
+            })
+            .collect(),
+        ..SelectionViewParams::picker()
+    }
+}
+
 pub(crate) fn copy_on_select(
     tui: &codex_config::types::Tui,
     keymap: &ListKeymap,
