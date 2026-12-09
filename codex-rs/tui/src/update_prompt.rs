@@ -75,7 +75,9 @@ pub(crate) async fn run_update_prompt_if_needed(
         if let Some(event) = events.next().await {
             tui.screen_size_for_event(&event)?;
             match event {
-                TuiEvent::Key(key_event) => screen.handle_key(key_event),
+                TuiEvent::Key(key_event) => screen.handle_key(
+                    crate::key_hint::base_layout_shortcut(key_event).unwrap_or(key_event),
+                ),
                 TuiEvent::Paste(_)
                 | TuiEvent::Preedit(_)
                 | TuiEvent::FocusLost

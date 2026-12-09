@@ -259,34 +259,8 @@
       "description": "Tool settings for a single app.",
       "type": "object"
     },
-    "ApprovalPromptMode": {
-      "description": "When approval dialogs take focus from the composer.",
-      "oneOf": [
-        {
-          "description": "Open automatically after typing has been idle.",
-          "enum": [
-            "auto"
-          ],
-          "type": "string"
-        },
-        {
-          "description": "Open automatically only when the composer is empty and typing has been idle.",
-          "enum": [
-            "when_input_empty"
-          ],
-          "type": "string"
-        },
-        {
-          "description": "Require opening each approval explicitly.",
-          "enum": [
-            "manual"
-          ],
-          "type": "string"
-        }
-      ]
-    },
     "ApprovalsReviewer": {
-      "description": "Configures who approval requests are routed to for review. Examples include sandbox escapes, blocked network access, MCP approval prompts, and ARC escalations. Defaults to `user`. `auto_review` uses a carefully prompted subagent to gather relevant context and apply a risk-based decision framework before approving or denying the request. The legacy value `guardian_subagent` is accepted for compatibility.",
+      "description": "Configures who approval requests are routed to for review. Examples include sandbox escapes, blocked network access, MCP approval prompts, and ARC escalations. Eligible OpenAI sessions default to `auto_review`. `user` requests manual review. `auto_review` uses a carefully prompted subagent to gather relevant context and apply a risk-based decision framework before approving or denying the request. The legacy value `guardian_subagent` is accepted for compatibility.",
       "enum": [
         "user",
         "auto_review",
@@ -996,9 +970,6 @@
             "collaboration_modes": {
               "type": "boolean"
             },
-            "command_center": {
-              "type": "boolean"
-            },
             "command_sessions_world_state": {
               "type": "boolean"
             },
@@ -1251,6 +1222,9 @@
             "mcp_oauth_refresh_coordination": {
               "type": "boolean"
             },
+            "mcp_refresh_reason_telemetry": {
+              "type": "boolean"
+            },
             "mcp_shared_repl_cwd": {
               "type": "boolean"
             },
@@ -1309,6 +1283,12 @@
               "type": "boolean"
             },
             "personality": {
+              "type": "boolean"
+            },
+            "pets": {
+              "type": "boolean"
+            },
+            "pets_creation": {
               "type": "boolean"
             },
             "plugin_discovery_prefetch": {
@@ -2390,7 +2370,7 @@
       "description": "User-configurable prompt, approval, and context settings for Guardian v2.",
       "properties": {
         "async_classifier_conversation_token_limit": {
-          "description": "Reset retained async history when the next request exceeds this token estimate. Defaults to 100,000. Fresh requests remain subject to the model's input limit.",
+          "description": "Soft reset limit for retained async history. Defaults to 100,000 tokens. If a fresh review reaches this limit, projected input may grow up to 20,000 tokens beyond that review's reported usage. Even a limit of 1 can allow reuse. The model's input limit still applies.",
           "format": "uint",
           "minimum": 1.0,
           "type": "integer"
@@ -3598,6 +3578,10 @@
           "description": "Whether this provider supports the Responses API WebSocket transport.",
           "type": "boolean"
         },
+        "usage_url": {
+          "description": "Full URL of the provider's current-user spend endpoint (typically /v1/usage/me). Only configure a trusted endpoint. Reads use the provider's credentials. When omitted, account/rateLimits/read keeps its existing account backend.",
+          "type": "string"
+        },
         "websocket_connect_timeout_ms": {
           "description": "Maximum time (in milliseconds) to wait for a websocket connection attempt before treating it as failed.",
           "format": "uint64",
@@ -3626,7 +3610,7 @@
           "type": "integer"
         },
         "disable_direct_message": {
-          "description": "Disable the model's direct-message tools; spawning and automatic child results remain available.",
+          "description": "Disable V2 direct-message tools while retaining automatic child results. V3 workers use `send_message` to report results, so V3 always includes it in the native tool set.",
           "type": "boolean"
         },
         "disable_native_tools": {
@@ -5622,15 +5606,6 @@
           "description": "Enable animations (welcome screen, shimmer effects, spinners). Defaults to `true`.",
           "type": "boolean"
         },
-        "approval_prompt_mode": {
-          "allOf": [
-            {
-              "$ref": "#/definitions/ApprovalPromptMode"
-            }
-          ],
-          "default": "auto",
-          "description": "When approval dialogs open. Defaults to `auto`; pending approvals have a separate footer hint and shortcut."
-        },
         "auto_recap": {
           "default": true,
           "description": "Generate automatic conversation recaps when the terminal is unfocused. Defaults to `true`. Disabling this leaves `/recap` available on demand.",
@@ -5690,7 +5665,7 @@
           "default": {
             "effort": true,
             "progress": true,
-            "shimmer": false,
+            "shimmer": true,
             "starfield": true,
             "title": true,
             "welcome": true
@@ -5797,7 +5772,6 @@
               "move_divider_left": null,
               "move_divider_right": null,
               "open_agents": null,
-              "open_approvals": null,
               "open_external_editor": null,
               "open_transcript": null,
               "queue": null,
@@ -5919,6 +5893,14 @@
           },
           "description": "Keybinding overrides for the TUI.\n\nThis supports rebinding selected actions globally and by context. Context bindings take precedence over `global` bindings."
         },
+        "max_conversation_width": {
+          "default": null,
+          "description": "Maximum width of the conversation and prompt box, in terminal columns. Unset uses the available width. Raw inline scrollback keeps native terminal wrapping.",
+          "format": "uint16",
+          "maximum": 65535.0,
+          "minimum": 20.0,
+          "type": "integer"
+        },
         "model_availability_nux": {
           "allOf": [
             {
@@ -6039,11 +6021,6 @@
           "default": null,
           "description": "Preferred layout for resume/fork session picker results."
         },
-        "show_follow_control": {
-          "default": true,
-          "description": "Show the clickable Back to bottom control above the fullscreen composer. Defaults to `true`.",
-          "type": "boolean"
-        },
         "show_server_version_notice": {
           "default": true,
           "description": "Show informational notices about connected app server version differences. Defaults to `true`; this does not control compatibility errors or version status.",
@@ -6102,15 +6079,6 @@
           "default": null,
           "description": "Syntax highlighting theme name (kebab-case).\n\nWhen set, overrides automatic light/dark theme detection. Use `/theme` in the TUI or see `$CODEX_HOME/themes` for custom themes.",
           "type": "string"
-        },
-        "usage_notice": {
-          "allOf": [
-            {
-              "$ref": "#/definitions/UsageNoticeMode"
-            }
-          ],
-          "default": "normal",
-          "description": "Usage-limit notice: `normal` above the input, `off`, or compact `bottom_line`. Defaults to `normal`."
         },
         "vim_mode_default": {
           "default": false,
@@ -6626,8 +6594,8 @@
           "type": "boolean"
         },
         "shimmer": {
-          "default": false,
-          "description": "Shimmer status and loading text and pulse activity dots.",
+          "default": true,
+          "description": "Shimmer status and loading text.",
           "type": "boolean"
         },
         "starfield": {
@@ -6811,14 +6779,6 @@
             }
           ],
           "description": "Open the shared agent-session overview."
-        },
-        "open_approvals": {
-          "allOf": [
-            {
-              "$ref": "#/definitions/KeybindingsSpec"
-            }
-          ],
-          "description": "Open the next pending approval."
         },
         "open_external_editor": {
           "allOf": [
@@ -7068,7 +7028,6 @@
             "move_divider_left": null,
             "move_divider_right": null,
             "open_agents": null,
-            "open_approvals": null,
             "open_external_editor": null,
             "open_transcript": null,
             "queue": null,
@@ -8078,15 +8037,6 @@
         }
       ]
     },
-    "UsageNoticeMode": {
-      "description": "Where the remaining usage-limit notice appears.",
-      "enum": [
-        "normal",
-        "off",
-        "bottom_line"
-      ],
-      "type": "string"
-    },
     "Verbosity": {
       "description": "Controls output length/detail on GPT-5 models via the Responses API. Serialized with lowercase values to match the OpenAI API.",
       "enum": [
@@ -8519,9 +8469,6 @@
         "collaboration_modes": {
           "type": "boolean"
         },
-        "command_center": {
-          "type": "boolean"
-        },
         "command_sessions_world_state": {
           "type": "boolean"
         },
@@ -8774,6 +8721,9 @@
         "mcp_oauth_refresh_coordination": {
           "type": "boolean"
         },
+        "mcp_refresh_reason_telemetry": {
+          "type": "boolean"
+        },
         "mcp_shared_repl_cwd": {
           "type": "boolean"
         },
@@ -8832,6 +8782,12 @@
           "type": "boolean"
         },
         "personality": {
+          "type": "boolean"
+        },
+        "pets": {
+          "type": "boolean"
+        },
+        "pets_creation": {
           "type": "boolean"
         },
         "plugin_discovery_prefetch": {

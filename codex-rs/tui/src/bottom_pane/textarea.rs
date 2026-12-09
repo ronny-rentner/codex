@@ -1,5 +1,7 @@
 //! The textarea owns editable composer text, placeholder elements, cursor/wrap state, and a
 //! single-entry kill buffer, including atomic ranges; rich payloads remain composer-owned.
+//! A pending image reservation follows nonoverlapping edits with left affinity at its boundary;
+//! overlapping edits and whole-buffer replacements invalidate it.
 //! Single-line inputs ignore line breaks and scroll horizontally.
 //!
 //! Whole-buffer replacement APIs intentionally rebuild only the visible draft state. They clear
@@ -59,6 +61,7 @@ use unicode_segmentation::UnicodeSegmentation;
 mod editing;
 mod hyperlinks;
 mod mouse;
+mod paste_anchor;
 mod preedit;
 pub(in crate::bottom_pane) mod register;
 mod single_line;
@@ -148,6 +151,7 @@ pub(crate) struct TextElementSnapshot {
 #[derive(Debug)]
 pub(crate) struct TextArea {
     preedit: String,
+    paste_anchor: Option<paste_anchor::PasteAnchor>,
     prefix_insertion_revision: u64,
     text: String,
     single_line: bool,
@@ -222,6 +226,7 @@ impl TextArea {
         let defaults = RuntimeKeymap::defaults();
         Self {
             preedit: String::new(),
+            paste_anchor: None,
             text: String::new(),
             prefix_insertion_revision: 0,
             single_line: false,
@@ -284,6 +289,7 @@ impl TextArea {
     }
 
     fn set_text_inner(&mut self, text: &str, elements: Option<&[UserTextElement]>) {
+        self.paste_anchor = None;
         let filtered = self.filter_line_breaks(text);
         let text = filtered.as_ref();
         self.mouse_selection = None;
@@ -492,6 +498,7 @@ impl TextArea {
         if pos == 0 && !text.is_empty() {
             self.prefix_insertion_revision = self.prefix_insertion_revision.wrapping_add(1);
         }
+        self.edit_paste_anchor(pos..pos, text.len());
         self.text.insert_str(pos, text);
         self.wrap_cache.replace(None);
         if pos <= self.cursor_pos {
@@ -529,6 +536,7 @@ impl TextArea {
         if start == 0 && !text.is_empty() {
             self.prefix_insertion_revision = self.prefix_insertion_revision.wrapping_add(1);
         }
+        self.edit_paste_anchor(range.clone(), text.len());
         self.text.replace_range(range, text);
         self.wrap_cache.replace(None);
         self.preferred_col = None;
@@ -1771,7 +1779,8 @@ impl TextArea {
         let inserted_len = new.len();
         let diff = inserted_len as isize - removed_len as isize;
 
-        self.mouse_selection = None;
+        self.shift_selection_origin(end, diff);
+        self.edit_paste_anchor(range.clone(), new.len());
         self.text.replace_range(range, new);
         self.wrap_cache.replace(None);
         self.preferred_col = None;

@@ -19,7 +19,7 @@ use codex_config::ConfigLayerSource;
 use codex_config::os_host_name;
 use codex_protocol::config_types::ServiceTier;
 use codex_protocol::models::PermissionProfile;
-use codex_utils_sandbox_summary::summarize_permission_profile;
+use codex_utils_sandbox_summary::summarize_permission_profile_category;
 
 /// Items shown in the terminal title when the user has not configured a
 /// custom selection. Unnamed threads omit the name until one is available.
@@ -494,7 +494,7 @@ impl ChatWidget {
     }
 
     pub(super) fn status_line_workspace_cwd(&self) -> PathBuf {
-        self.primary_environment_cwd
+        self.default_environment_cwd
             .as_ref()
             .map(|cwd| cwd.path.to_path_buf())
             .unwrap_or_else(|| self.session_cwd().to_path_buf())
@@ -508,7 +508,7 @@ impl ChatWidget {
             .as_ref()
             .is_none_or(|connection| connection.is_local_daemon)
             && self
-                .primary_environment_cwd
+                .default_environment_cwd
                 .as_ref()
                 .is_none_or(|cwd| cwd.is_server_local)
         {
@@ -1269,29 +1269,24 @@ pub(super) fn permissions_display(permissions: &ConfirmedPermissions, read_only_
     {
         return active.id.clone();
     }
-    let summary =
-        summarize_permission_profile(&permissions.profile, &permissions.cwd, &permissions.roots);
-    if let Some(details) = summary.strip_prefix("read-only")
-        && !details.contains("(network access enabled)")
-    {
-        return read_only_label.to_string();
+    let summary = summarize_permission_profile_category(
+        &permissions.profile,
+        &permissions.cwd,
+        &permissions.roots,
+    );
+    match summary.as_str() {
+        "read-only" => read_only_label,
+        "workspace-write" => "Workspace",
+        _ if permissions.profile == PermissionProfile::Disabled => "Full Access",
+        _ => "Custom permissions",
     }
-    if let Some(details) = summary.strip_prefix("workspace-write")
-        && !details.contains("(network access enabled)")
-    {
-        return "Workspace".to_string();
-    }
-    if permissions.profile == PermissionProfile::Disabled {
-        return "Full Access".to_string();
-    }
-
-    "Custom permissions".to_string()
+    .to_string()
 }
 
 fn approval_mode_display(permissions: &ConfirmedPermissions) -> String {
     if permissions.policy == codex_app_server_protocol::AskForApproval::OnRequest
         && permissions.reviewer == ApprovalsReviewer::User
-        && summarize_permission_profile(
+        && summarize_permission_profile_category(
             &permissions.profile,
             &permissions.cwd,
             &permissions.roots,

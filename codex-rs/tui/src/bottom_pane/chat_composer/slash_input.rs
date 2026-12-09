@@ -398,6 +398,9 @@ impl ChatComposer {
                     return (InputResult::None, true);
                 }
                 if let Some(sel) = popup.selected_item() {
+                    if self.guard_pending_image() {
+                        return (InputResult::None, true);
+                    }
                     if self.blocks_direct_input && mode == SlashPopupInputMode::Normal {
                         let command_is_allowed = match &sel {
                             CommandItem::Builtin(cmd) => {
