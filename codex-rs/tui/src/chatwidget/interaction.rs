@@ -721,7 +721,9 @@ impl ChatWidget {
         if !self.startup_submission_has_protected_input() {
             self.cancel_startup_submission();
         }
-        self.bottom_pane.handle_paste(text);
+        // Normalize CRLF before bare CR so each terminal line break becomes one LF.
+        self.bottom_pane
+            .handle_paste(text.replace("\r\n", "\n").replace('\r', "\n"));
         self.refresh_startup_recovery();
     }
 
@@ -731,11 +733,19 @@ impl ChatWidget {
             && self.bottom_pane.preedit_input_enabled()
     }
 
-    pub(crate) fn handle_preedit(&mut self, text: String) {
-        if !text.is_empty() {
-            self.cancel_startup_submission();
+    pub(crate) fn handle_preedit(&mut self, event: crate::tui::PreeditEvent) {
+        match event {
+            crate::tui::PreeditEvent::Update(text) => {
+                if !text.is_empty() {
+                    self.cancel_startup_submission();
+                }
+                self.bottom_pane.handle_preedit(text);
+            }
+            crate::tui::PreeditEvent::Replace(text) => {
+                self.bottom_pane.handle_preedit(String::new());
+                self.handle_paste(text);
+            }
         }
-        self.bottom_pane.handle_preedit(text);
     }
 
     pub(crate) fn is_in_paste_burst(&self) -> bool {

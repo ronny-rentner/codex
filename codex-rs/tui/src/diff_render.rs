@@ -2557,11 +2557,12 @@ mod tests {
                 assert_eq!(actual_style, expected_style.remove_modifier(Modifier::DIM));
 
                 // Skip the leading context row without losing the third change's string style.
-                let preview = create_diff_preview_with_links(
+                let preview = create_diff_summary_with_header(
                     &changes,
                     Path::new("/"),
                     /*wrap_cols*/ 120,
-                    /*preview_lines*/ 3,
+                    /*preview_lines*/ Some(3),
+                    /*header*/ None,
                 );
                 assert_eq!(visible_lines(preview), [&lines[..1], &lines[2..5]].concat());
             },

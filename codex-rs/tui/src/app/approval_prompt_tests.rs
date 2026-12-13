@@ -67,11 +67,7 @@ async fn patch_approval_updates_retained_history_after_other_activity() -> Resul
         app.render_chat_widget_frame(&mut tui, size)?;
         let mut server = crate::start_embedded_app_server_for_picker(&app.config).await?;
         let thread_id = ThreadId::new();
-        app.chat_widget
-            .handle_thread_session(super::tests::test_thread_session(
-                thread_id,
-                app.config.cwd.to_path_buf(),
-            ));
+        app.configure_test_thread(thread_id);
         app.chat_widget.handle_server_notification(
             ServerNotification::ItemStarted(ItemStartedNotification::new(
                 thread_id.to_string(),
@@ -191,11 +187,7 @@ async fn resolving_approvals_preserves_command_history_after_parallel_activity()
         app.render_chat_widget_frame(&mut tui, size)?;
         let mut server = crate::start_embedded_app_server_for_picker(&app.config).await?;
         let thread_id = ThreadId::new();
-        app.chat_widget
-            .handle_thread_session(super::tests::test_thread_session(
-                thread_id,
-                app.config.cwd.to_path_buf(),
-            ));
+        app.configure_test_thread(thread_id);
         let mut command = ThreadItemPayload::CommandExecution {
             id: "command".into(),
             model_context: None,
@@ -238,7 +230,7 @@ async fn resolving_approvals_preserves_command_history_after_parallel_activity()
                 .handle_server_notification(search.clone(), None);
         }
         for id in ["first", "second"] {
-            app.chat_widget.handle_exec_approval_now(
+            app.thread_views.current_mut().chat_widget.handle_exec_approval_now(
                 crate::approval_events::ExecApprovalRequestEvent {
                     kind: Default::default(),
                     call_id: "command".into(),

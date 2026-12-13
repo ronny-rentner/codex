@@ -286,7 +286,7 @@ fn pending_approval_modes_cover_all_approval_kinds_and_remote_dismissal() {
         ApprovalRequest::Permissions(PermissionsApprovalRequest {
             thread_id,
             thread_label: None,
-            call_id: "permissions".into(),
+            request_id: codex_app_server_protocol::RequestId::String("permissions".into()),
             environment_id: None,
             reason: None,
             permissions: Default::default(),

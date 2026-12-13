@@ -289,7 +289,7 @@ async fn follow_control_toggle_preserves_return_to_latest_footer() -> Result<()>
         )),
     );
     app.render_owned_transcript(&mut tui, size)?;
-    app.transcript_view.scroll(&app.transcript_cells, /*rows*/ -10);
+    app.scroll_transcript(/*rows*/ -10);
     app.render_owned_transcript(&mut tui, size)?;
     let screen = crate::app::owned_transcript::tests::buffer_text(tui.terminal.previous_buffer());
     assert!(screen.contains("Back to bottom"), "{screen}");

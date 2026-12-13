@@ -108,8 +108,7 @@ fn handle_cloud_switch_event(
         }
         tui::TuiEvent::Paste(text) => {
             app.cancel_pending_key_chord();
-            app.chat_widget
-                .handle_paste(text.replace("\r\n", "\n").replace('\r', "\n"));
+            app.chat_widget.handle_paste(text);
             show_cloud_switch_hint(app, progress);
         }
         tui::TuiEvent::Draw

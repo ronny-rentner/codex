@@ -514,7 +514,8 @@ impl<S: EventSource + Default + Unpin> TuiEventStream<S> {
             }
             Event::CellSize(_, _) => None,
             Event::Paste(pasted) => Some(TuiEvent::Paste(pasted)),
-            Event::Preedit(text) => Some(TuiEvent::Preedit(text)),
+            Event::Preedit(text) => Some(TuiEvent::Preedit(super::PreeditEvent::Update(text))),
+            Event::ReplacePreedit(text) => Some(TuiEvent::Preedit(super::PreeditEvent::Replace(text))),
             Event::FocusGained => {
                 self.terminal_focused.store(true, Ordering::Relaxed);
                 Some(TuiEvent::FocusGained)
@@ -728,8 +729,9 @@ mod tests {
         handle.send(Ok(Event::Preedit("one\ntwo".into())));
         handle.send(Ok(Event::Preedit(String::new())));
         handle.send(Ok(Event::Key(KeyCode::Char('o').into())));
-        assert!(matches!(stream.next().await, Some(TuiEvent::Preedit(text)) if text == "one\ntwo"));
-        assert!(matches!(stream.next().await, Some(TuiEvent::Preedit(text)) if text.is_empty()));
+        use crate::tui::PreeditEvent;
+        assert!(matches!(stream.next().await, Some(TuiEvent::Preedit(PreeditEvent::Update(text))) if text == "one\ntwo"));
+        assert!(matches!(stream.next().await, Some(TuiEvent::Preedit(PreeditEvent::Update(text))) if text.is_empty()));
         assert!(
             matches!(stream.next().await, Some(TuiEvent::Key(key)) if key.code == KeyCode::Char('o'))
         );
