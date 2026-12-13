@@ -20,6 +20,7 @@ use codex_utils_absolute_path::AbsolutePathBuf;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct LocalSettings {
+    pub(crate) expand_file_diffs: bool,
     pub(crate) audio: Result<codex_config::config_toml::RealtimeAudioToml, String>,
     pub(crate) tui: Tui,
     pub(crate) transcript_mode: TranscriptMode,
@@ -31,6 +32,14 @@ pub(crate) struct LocalSettings {
 }
 
 impl LocalSettings {
+    pub(crate) fn remember_file_diff_expansion(&mut self, expanded: bool) -> std::io::Result<()> {
+        self.expand_file_diffs = expanded;
+        codex_utils_path::write_atomically(
+            self.codex_home.join("file_diff_expanded").as_path(),
+            if expanded { "true" } else { "false" },
+        )
+    }
+
     pub(crate) fn animate_activity_dots(&self) -> bool {
         self.tui.animations && self.tui.effects.progress && self.tui.effects.shimmer
     }
@@ -66,6 +75,14 @@ impl LocalSettings {
         tui.session_picker_view = Some(tui.session_picker_view.unwrap_or_default());
         tui.screen_reader_detection_done = None;
         let mut settings = Self {
+            expand_file_diffs: match std::fs::read_to_string(codex_home.join("file_diff_expanded")) {
+                Ok(value) => value == "true",
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => false,
+                Err(err) => {
+                    tracing::warn!(%err, "could not read file diff preference");
+                    false
+                }
+            },
             audio: Ok(Default::default()),
             transcript_mode: TranscriptMode::resolve(
                 tui.fullscreen_transcript,

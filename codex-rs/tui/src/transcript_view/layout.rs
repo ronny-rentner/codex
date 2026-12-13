@@ -199,6 +199,13 @@ impl TranscriptView {
     ) -> CellPresentation {
         let ids = cell.activity_ids();
         let disclosure = !self.detailed && mode == HistoryRenderMode::Rich && !ids.is_empty();
+        if disclosure && cell.as_any().is::<crate::history_cell::PatchHistoryCell>() {
+            for id in &ids {
+                if self.disclosure.seen_patches.insert(id.clone()) && self.expand_file_diffs {
+                    self.disclosure.expanded.insert(id.clone());
+                }
+            }
+        }
         let manually_expanded = self.disclosure.is_expanded(&ids);
         let reveal_image = ids.is_empty() || manually_expanded || self.detailed;
         if manually_expanded {
