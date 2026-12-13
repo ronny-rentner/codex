@@ -181,6 +181,8 @@ pub enum Feature {
     CodeModeToolDescriptionFirst,
     /// Expose a separate TypeScript signature for each tool in ALL_TOOLS.
     CodeModeAllToolsSchema,
+    /// Preserve sibling constraints when rendering composed schemas in Code Mode.
+    CodeModeSchemaComposition,
     /// Restrict model-visible tools to code mode entrypoints (`exec`, `wait`).
     CodeModeOnly,
     /// Keep eligible MCP/app and dynamic tools deferred in exec, only in Code Mode Only.
@@ -208,6 +210,8 @@ pub enum Feature {
     WriteStdinApproval,
     /// Expose the built-in request_permissions tool.
     RequestPermissionsTool,
+    /// Let the root agent inspect and propose changes to live settings.
+    ConfigTools,
     /// Allow the model to request web searches that fetch live content.
     WebSearchRequest,
     /// Allow the model to request web searches that fetch cached content.
@@ -231,6 +235,8 @@ pub enum Feature {
     DeferredExecutor,
     /// Describe each selected environment's filesystem and permissions separately.
     PerEnvironmentContext,
+    /// Keep environment IDs in the prompt and expose details through the info tool.
+    DeferEnvironmentContext,
     /// Describe uniform workspace-write permissions without repeating paths or nested XML.
     CompactFilesystemContext,
     /// Use the current working directory for turn diff display paths.
@@ -274,8 +280,12 @@ pub enum Feature {
     Collab,
     /// Enable task-path-based multi-agent routing.
     MultiAgentV2,
+    /// Omit the spawn model listing when model_catalog_in_context is enabled.
+    HideModelCatalogInContext,
     /// Keep spawn model choices in append-only context instead of tool descriptions.
     ModelCatalogInContext,
+    /// Expose the current spawn model choices through list_agent_models.
+    ModelCatalogLookup,
     /// Inherit client-defined dynamic tools in fresh V2 subagents.
     MultiAgentV2DynamicTools,
     /// Inherit configured thread environments instead of temporary turn selections.
@@ -335,7 +345,9 @@ pub enum Feature {
     ToolSearchAlwaysDeferMcpTools,
     /// Describe deferred tool namespaces in the model-visible world state.
     DeferredToolWorldState,
-    /// Removed compatibility flag. World state always tracks retained command sessions.
+    /// List only namespace names in the deferred tools hint.
+    OmitToolNamespaceDescriptions,
+    /// Publish retained command sessions in world state.
     CommandSessionsWorldState,
     /// Track top-level tool definitions in world state and emit incremental context updates.
     IncrementalTools,
@@ -457,6 +469,8 @@ pub enum Feature {
     SkillMcpDependencyInstall,
     /// Omit descriptions from the model-visible available-skills catalog.
     OmitSkillDescriptions,
+    /// Show only the root alias for host skills with a predictable relative path.
+    CompressSkillPaths,
     /// Removed compatibility flag for shadow skill ranking.
     SkillSearch,
     /// Append skill additions and edits within a cumulative context budget.
@@ -471,8 +485,12 @@ pub enum Feature {
     SendAsyncMessage,
     /// Allow root agents to send async user messages without model catalog support.
     SendMessageToUserAsync,
+    /// Defer async user messaging tools when native tool search is available.
+    DeferAsyncUserMessaging,
     /// Enable automatic review for approval prompts.
     GuardianApproval,
+    /// Capture speech from local recordings for automatic approval reviews.
+    GuardianAudioTranscription,
     /// Include standalone additional-context tool outputs in Guardian review history.
     GuardianIncludeAdditionalContext,
     /// Forward private reviewer items and interruptions to raw-event observers.
@@ -512,6 +530,8 @@ pub enum Feature {
     GuardianExt,
     /// Enable persisted thread goals and automatic goal continuation.
     Goals,
+    /// Load native goal tool definitions on demand when tool search is available.
+    DeferGoalTools,
     /// Add current context-window metadata to model-visible context.
     TokenBudget,
     /// Enables experimental context management.
@@ -520,8 +540,12 @@ pub enum Feature {
     RolloutBudget,
     /// Append trusted response configuration items when the selected reasoning effort changes.
     ReasoningEffortOverride,
+    /// Enable Dot conversations in the terminal interface.
+    TuiDots,
     /// Add current-time reminders to model-visible context.
     CurrentTimeReminder,
+    /// Make the current-time tool discoverable on demand in Code Mode.
+    DeferCurrentTimeTool,
     /// Use UTC for the date in model-visible environment context.
     UtcEnvironmentDate,
     /// Report failed clock reads to the model without failing the turn.
@@ -1262,7 +1286,11 @@ pub const FEATURES: &[FeatureSpec] = &[
     FeatureSpec {
         id: Feature::TuiMultiBackend,
         key: "tui_multi_backend",
-        stage: Stage::UnderDevelopment,
+        stage: Stage::Experimental {
+            name: "Local and Cloud tasks",
+            menu_description: "Restart a local macOS or Linux TUI for /agents.",
+            announcement: "",
+        },
         default_enabled: false,
     },
     FeatureSpec {
@@ -1389,6 +1417,12 @@ pub const FEATURES: &[FeatureSpec] = &[
         default_enabled: false,
     },
     FeatureSpec {
+        id: Feature::DeferEnvironmentContext,
+        key: "defer_environment_context",
+        stage: Stage::UnderDevelopment,
+        default_enabled: false,
+    },
+    FeatureSpec {
         id: Feature::CompactFilesystemContext,
         key: "compact_filesystem_context",
         stage: Stage::UnderDevelopment,
@@ -1505,6 +1539,12 @@ pub const FEATURES: &[FeatureSpec] = &[
     FeatureSpec {
         id: Feature::CodeModeAllToolsSchema,
         key: "code_mode_all_tools_schema",
+        stage: Stage::UnderDevelopment,
+        default_enabled: false,
+    },
+    FeatureSpec {
+        id: Feature::CodeModeSchemaComposition,
+        key: "code_mode_schema_composition",
         stage: Stage::UnderDevelopment,
         default_enabled: false,
     },
@@ -1689,6 +1729,12 @@ pub const FEATURES: &[FeatureSpec] = &[
         default_enabled: false,
     },
     FeatureSpec {
+        id: Feature::ConfigTools,
+        key: "config_tools",
+        stage: Stage::UnderDevelopment,
+        default_enabled: false,
+    },
+    FeatureSpec {
         id: Feature::UseLinuxSandboxBwrap,
         key: "use_linux_sandbox_bwrap",
         stage: Stage::Removed,
@@ -1823,10 +1869,22 @@ pub const FEATURES: &[FeatureSpec] = &[
         default_enabled: false,
     },
     FeatureSpec {
+        id: Feature::HideModelCatalogInContext,
+        key: "hide_model_catalog_in_context",
+        stage: Stage::Stable,
+        default_enabled: true,
+    },
+    FeatureSpec {
         id: Feature::ModelCatalogInContext,
         key: "model_catalog_in_context",
-        stage: Stage::UnderDevelopment,
-        default_enabled: false,
+        stage: Stage::Stable,
+        default_enabled: true,
+    },
+    FeatureSpec {
+        id: Feature::ModelCatalogLookup,
+        key: "model_catalog_lookup",
+        stage: Stage::Stable,
+        default_enabled: true,
     },
     FeatureSpec {
         id: Feature::MultiAgentV2DynamicTools,
@@ -1991,10 +2049,16 @@ pub const FEATURES: &[FeatureSpec] = &[
         default_enabled: true,
     },
     FeatureSpec {
+        id: Feature::OmitToolNamespaceDescriptions,
+        key: "omit_tool_namespace_descriptions",
+        stage: Stage::UnderDevelopment,
+        default_enabled: false,
+    },
+    FeatureSpec {
         id: Feature::CommandSessionsWorldState,
         key: "command_sessions_world_state",
-        stage: Stage::Removed,
-        default_enabled: false,
+        stage: Stage::Stable,
+        default_enabled: true,
     },
     FeatureSpec {
         id: Feature::IncrementalTools,
@@ -2281,6 +2345,12 @@ pub const FEATURES: &[FeatureSpec] = &[
     FeatureSpec {
         id: Feature::OmitSkillDescriptions,
         key: "omit_skill_descriptions",
+        stage: Stage::Stable,
+        default_enabled: true,
+    },
+    FeatureSpec {
+        id: Feature::CompressSkillPaths,
+        key: "compress_skill_paths",
         stage: Stage::UnderDevelopment,
         default_enabled: false,
     },
@@ -2333,6 +2403,12 @@ pub const FEATURES: &[FeatureSpec] = &[
         default_enabled: false,
     },
     FeatureSpec {
+        id: Feature::DeferAsyncUserMessaging,
+        key: "defer_async_user_messaging",
+        stage: Stage::Stable,
+        default_enabled: true,
+    },
+    FeatureSpec {
         id: Feature::TerminalVisualizationInstructions,
         key: "terminal_visualization_instructions",
         stage: Stage::UnderDevelopment,
@@ -2343,6 +2419,12 @@ pub const FEATURES: &[FeatureSpec] = &[
         key: "guardian_approval",
         stage: Stage::Stable,
         default_enabled: true,
+    },
+    FeatureSpec {
+        id: Feature::GuardianAudioTranscription,
+        key: "guardian_audio_transcription",
+        stage: Stage::UnderDevelopment,
+        default_enabled: false,
     },
     FeatureSpec {
         id: Feature::GuardianIncludeAdditionalContext,
@@ -2459,6 +2541,12 @@ pub const FEATURES: &[FeatureSpec] = &[
         default_enabled: true,
     },
     FeatureSpec {
+        id: Feature::DeferGoalTools,
+        key: "defer_goal_tools",
+        stage: Stage::Stable,
+        default_enabled: true,
+    },
+    FeatureSpec {
         id: Feature::TokenBudget,
         key: "token_budget",
         stage: Stage::UnderDevelopment,
@@ -2483,8 +2571,20 @@ pub const FEATURES: &[FeatureSpec] = &[
         default_enabled: true,
     },
     FeatureSpec {
+        id: Feature::TuiDots,
+        key: "tui_dots",
+        stage: Stage::UnderDevelopment,
+        default_enabled: false,
+    },
+    FeatureSpec {
         id: Feature::CurrentTimeReminder,
         key: "current_time_reminder",
+        stage: Stage::UnderDevelopment,
+        default_enabled: false,
+    },
+    FeatureSpec {
+        id: Feature::DeferCurrentTimeTool,
+        key: "defer_current_time_tool",
         stage: Stage::UnderDevelopment,
         default_enabled: false,
     },

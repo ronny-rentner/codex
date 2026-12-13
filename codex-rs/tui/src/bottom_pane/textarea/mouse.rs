@@ -112,6 +112,35 @@ impl TextArea {
         true
     }
 
+    /// Hit-test a preview painted from the start of the draft by the stateless renderer.
+    pub(crate) fn preview_cursor_at(&self, event: MouseEvent) -> Option<usize> {
+        if !event.modifiers.is_empty() || !self.contains_mouse(event) {
+            return None;
+        }
+        let (_, position) = self.mouse_position(event, /*scroll*/ 0);
+        Some(self.clamp_pos_to_nearest_boundary(self.preedit_draft_position(position)))
+    }
+
+    fn mouse_position(&self, event: MouseEvent, scroll: usize) -> (Range<usize>, usize) {
+        let area = self.rendered_area.get();
+        let display = self.preedit_display();
+        let rendered = display.as_ref().unwrap_or(self);
+        let lines = rendered.wrapped_lines(area.width);
+        let row = scroll + usize::from(event.row.saturating_sub(area.y).min(area.height - 1));
+        // Dragging beyond the viewport advances one wrapped row per event.
+        let row = if event.row < area.y {
+            row.saturating_sub(1)
+        } else if event.row >= area.bottom() {
+            row + 1
+        } else {
+            row
+        };
+        let line = lines[row.min(lines.len() - 1)].clone();
+        let col = usize::from(event.column.saturating_sub(area.x).min(area.width));
+        let pos = rendered.position_at_display_col_on_line(line.start, line.end - 1, col);
+        (line, pos)
+    }
+
     pub(crate) fn handle_mouse(&mut self, event: MouseEvent, state: TextAreaState) -> bool {
         let area = self.rendered_area.get();
         let dragging = self.mouse_selection.as_ref().is_some_and(|s| s.dragging);
@@ -133,24 +162,7 @@ impl TextArea {
             self.end_mouse_drag();
             return true;
         }
-        let display = self.preedit_display();
-        let rendered = display.as_ref().unwrap_or(self);
-        let line = {
-            let lines = rendered.wrapped_lines(area.width);
-            let row =
-                state.scroll + usize::from(event.row.saturating_sub(area.y).min(area.height - 1));
-            // Dragging beyond the viewport advances one wrapped row per event.
-            let row = if event.row < area.y {
-                row.saturating_sub(1)
-            } else if event.row >= area.bottom() {
-                row + 1
-            } else {
-                row
-            };
-            lines[row.min(lines.len() - 1)].clone()
-        };
-        let col = usize::from(event.column.saturating_sub(area.x).min(area.width));
-        let pos = rendered.position_at_display_col_on_line(line.start, line.end - 1, col);
+        let (line, pos) = self.mouse_position(event, state.scroll);
         let at_line_end = pos == line.end - 1;
         let pos = self.preedit_draft_position(pos);
         let down = matches!(event.kind, MouseEventKind::Down(MouseButton::Left));
@@ -188,6 +200,7 @@ impl TextArea {
         self.preferred_col = None;
         self.clear_vim_replace_recovery();
         self.vim_pending = VimPending::None;
+        self.cancel_vim_count();
         if down {
             selection.origin = range.clone();
         }
