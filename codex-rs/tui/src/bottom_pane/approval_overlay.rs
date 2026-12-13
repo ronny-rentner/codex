@@ -634,7 +634,7 @@ impl BottomPaneView for ApprovalOverlay {
     }
 
     fn approval_count(&self) -> usize {
-        usize::from(self.current_request.is_some() && !self.current_complete) + self.queue.len()
+        usize::from(self.current_request.is_some() && !self.done) + self.queue.len()
     }
 
     fn current_patch_approval(&self) -> Option<&ApplyPatchApprovalRequest> {
