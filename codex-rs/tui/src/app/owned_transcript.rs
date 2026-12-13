@@ -1484,8 +1484,8 @@ impl App {
                 return Ok(false);
             }
         }
-        // Raw pastes can arrive as thousands of Char/Enter/Tab events. Honor the composer's
-        // paste batching instead of rendering the entire screen before each buffered key.
+        // Composer text needs no fresh transcript geometry, including dictation delivered as keys.
+        // Buffered Enter and Tab events in a raw paste can use the scheduled draw too.
         // Plain scrolling uses painted geometry; selection and other actions refresh immediately.
         if let TuiEvent::Key(key) = event
             && key.kind != KeyEventKind::Release
@@ -1500,7 +1500,7 @@ impl App {
                     &self.transcript_cells,
                     self.chat_widget.active_cell_transcript_key(),
                 ))
-            && (!self.chat_widget.is_in_paste_burst()
+            && ((!matches!(key.code, KeyCode::Char(_)) && !self.chat_widget.is_in_paste_burst())
                 || self.transcript_view.is_search_editing()
                 || self.transcript_view.is_activity_focused()
                 || self.transcript_view.owns_interaction_key(*key)
