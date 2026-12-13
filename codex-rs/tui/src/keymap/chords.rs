@@ -68,10 +68,15 @@ const COMPOSER_EDIT_ONLY: u64 = 1 << 31;
 const CLOUD_ENVIRONMENT_SELECTION: u64 = 1 << 32;
 const COMPOSER_SUBMIT: u64 = 1 << 33;
 const CHAT_SCROLL: u64 = 1 << 34;
+const PATCH_APPROVAL: u64 = 1 << 35;
 
 const TRANSCRIPT_BROWSING: u64 = 1 << 14;
 
 impl KeymapContextSet {
+    pub(crate) const fn with_patch_approval(self) -> Self {
+        Self(self.0 | PATCH_APPROVAL)
+    }
+
     /// Retain submission without enabling other composer shortcuts in a popup.
     pub(crate) const fn with_composer_submit(self) -> Self {
         Self(self.0 | COMPOSER_SUBMIT)
@@ -265,6 +270,7 @@ impl KeymapContextSet {
                 return true;
             }
             match action.action {
+                "open_transcript" if self.0 & PATCH_APPROVAL != 0 => return true,
                 "open_agents" if self.0 & MAIN_COMPOSER_FOCUS != 0 => return true,
                 "change_host" => return self.0 & BACKEND_CYCLING != 0,
                 "choose_cloud_environment" => return self.0 & CLOUD_ENVIRONMENT_SELECTION != 0,

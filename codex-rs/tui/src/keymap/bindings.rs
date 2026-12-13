@@ -146,8 +146,8 @@ impl KeymapActionId {
             return false;
         }
         match (self.context, other.context) {
-            (Global, KeymapContext::Approval) => self.action == "open_approvals",
-            (KeymapContext::Approval, Global) => other.action == "open_approvals",
+            (Global, KeymapContext::Approval) => matches!(self.action, "open_approvals" | "open_transcript"),
+            (KeymapContext::Approval, Global) => matches!(other.action, "open_approvals" | "open_transcript"),
             // Main chat navigation and presets yield to lists.
             (Chat, List) => !self.is_main_chat_only(),
             (List, Chat) => !other.is_main_chat_only(),

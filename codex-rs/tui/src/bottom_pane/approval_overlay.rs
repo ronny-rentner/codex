@@ -610,8 +610,13 @@ impl BottomPaneView for ApprovalOverlay {
     }
 
     fn keymap_contexts(&self) -> crate::keymap::KeymapContextSet {
-        crate::keymap::KeymapContextSet::new(crate::keymap::KeymapContext::Approval)
-            .with(crate::keymap::KeymapContext::List)
+        let contexts = crate::keymap::KeymapContextSet::new(crate::keymap::KeymapContext::Approval)
+            .with(crate::keymap::KeymapContext::List);
+        if self.current_patch_approval().is_some() {
+            contexts.with_patch_approval()
+        } else {
+            contexts
+        }
     }
 
     fn handle_key_event(&mut self, key_event: KeyEvent) {

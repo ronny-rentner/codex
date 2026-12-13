@@ -203,6 +203,14 @@ async fn active_patch_approval_pager_preserves_changes_and_accepts_once() -> Res
     app.render_owned_transcript(&mut tui, size)?;
     let collapsed = buffer_text(last_rendered_buffer(&tui.terminal));
     assert!(!collapsed.contains("+delta"));
+    let transcript_key = KeyEvent::new(KeyCode::Char('t'), KeyModifiers::CONTROL);
+    app.handle_tui_event(&mut tui, &mut app_server, TuiEvent::Key(transcript_key)).await?;
+    app.render_owned_transcript(&mut tui, size)?;
+    assert!(buffer_text(last_rendered_buffer(&tui.terminal)).contains("+delta"));
+    assert!(app.chat_widget.has_active_modal());
+    app.handle_tui_event(&mut tui, &mut app_server, TuiEvent::Key(transcript_key)).await?;
+    app.render_owned_transcript(&mut tui, size)?;
+    assert!(!buffer_text(last_rendered_buffer(&tui.terminal)).contains("+delta"));
     let (column, row) = collapsed
         .lines()
         .enumerate()

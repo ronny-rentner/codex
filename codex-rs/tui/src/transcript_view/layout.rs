@@ -74,23 +74,22 @@ pub(super) fn activity_layout(
     if !has_details {
         return layout;
     }
-    let label = match (expanded, lines.disclosure) {
+    let mut label = match (expanded, lines.disclosure) {
         (true, Some(ActivityDisclosure::OutputLines(_))) => "− Show less".to_owned(),
         (true, Some(ActivityDisclosure::Generic) | None) => "− Hide details".to_owned(),
         (false, Some(ActivityDisclosure::OutputLines(count))) => {
             let noun = if count == 1 { "line" } else { "lines" };
-            let mut label = format!("+ {count} {noun}");
-            if let Some(shortcut) = shortcut {
-                let hint = format!(" ({} to expand)", shortcut.display_label());
-                let indent = usize::from(width / 4).min(/*other*/ 4);
-                if Line::from(format!("{label}{hint}")).width() + indent <= usize::from(width) {
-                    label.push_str(&hint);
-                }
-            }
-            label
+            format!("+ {count} {noun}")
         }
         (false, Some(ActivityDisclosure::Generic) | None) => "+ Show details".to_owned(),
     };
+    if !expanded && let Some(shortcut) = shortcut {
+        let hint = format!(" ({} to expand)", shortcut.display_label());
+        let indent = usize::from(width / 4).min(/*other*/ 4);
+        if Line::from(format!("{label}{hint}")).width() + indent <= usize::from(width) {
+            label.push_str(&hint);
+        }
+    }
     match source_offset {
         Some(offset) => layout.with_disclosure_control_at(label, offset),
         None => layout.with_disclosure_control(label),

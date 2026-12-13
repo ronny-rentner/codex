@@ -55,6 +55,18 @@ impl TranscriptView {
         }
     }
 
+    pub(crate) fn toggle_pending_patch(&mut self, cells: &[Arc<dyn HistoryCell>], thread_id: ThreadId, id: &str) -> bool {
+        let Some(index) = self.canonical_activity_index(cells, &[format!("patch:{id}")]) else {
+            return false;
+        };
+        let was_following = self.is_following();
+        self.toggle_activity(cells, index);
+        if was_following {
+            self.disclosure.resume_after_approval = Some((thread_id, id.to_owned()));
+        }
+        true
+    }
+
     pub(crate) fn is_activity_focused(&self) -> bool {
         self.disclosure.focused.is_some() && !self.detailed && self.mode == HistoryRenderMode::Rich
     }

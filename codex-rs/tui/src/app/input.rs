@@ -838,6 +838,19 @@ impl App {
         }
 
         let app_keymap_shortcuts_available = self.app_keymap_shortcuts_available();
+        if self.overlay.is_none() && self.keymap.app.open_transcript.is_pressed(key_event) {
+            let view = self.thread_views.current_mut();
+            if let Some((thread_id, id)) = view.chat_widget.current_patch_approval() {
+                if tui.is_owned_screen()
+                    && view.transcript_view.toggle_pending_patch(&view.transcript_cells, thread_id, id)
+                {
+                    tui.frame_requester().schedule_frame();
+                } else {
+                    self.open_transcript_overlay(tui);
+                }
+                return;
+            }
+        }
         if self.overlay.is_none()
             && self
                 .chat_widget
