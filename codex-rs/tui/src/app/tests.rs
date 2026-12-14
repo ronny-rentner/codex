@@ -287,15 +287,14 @@ fn test_absolute_path(path: &str) -> AbsolutePathBuf {
 
 #[tokio::test]
 async fn preedit_replacement_commits_only_the_marked_paste() -> Result<()> {
-    use crate::tui::PreeditEvent;
     let mut app = make_test_app().await;
     let mut app_server = start_config_write_test_app_server(&app).await?;
     let mut tui = crate::tui::test_support::make_test_tui()?;
-    let preview = TuiEvent::Preedit(PreeditEvent::Update("hello".into()));
+    let preview = TuiEvent::Preedit("hello".into());
     app.handle_tui_event(&mut tui, &mut app_server, preview).await?;
     app.handle_tui_event(&mut tui, &mut app_server, TuiEvent::Paste("before ".into())).await?;
     assert_eq!(app.chat_widget.composer_draft_snapshot().preedit, "hello");
-    let replacement = TuiEvent::Preedit(PreeditEvent::Replace("Hello!\r\n世界".into()));
+    let replacement = TuiEvent::Commit("Hello!\r\n世界".into());
     app.handle_tui_event(&mut tui, &mut app_server, replacement).await?;
     let draft = app.chat_widget.composer_draft_snapshot();
     assert!(draft.preedit.is_empty());

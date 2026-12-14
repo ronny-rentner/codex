@@ -711,7 +711,12 @@ impl ChatWidget {
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn handle_paste(&mut self, text: String) {
+        self.handle_terminal_paste(text, false);
+    }
+
+    pub(crate) fn handle_terminal_paste(&mut self, text: String, commit: bool) {
         self.cancel_quick_dial_menu();
         if (self.is_read_only_view() || self.has_provider_error())
             && !self.bottom_pane.has_active_view()
@@ -723,7 +728,7 @@ impl ChatWidget {
         }
         // Normalize CRLF before bare CR so each terminal line break becomes one LF.
         self.bottom_pane
-            .handle_paste(text.replace("\r\n", "\n").replace('\r', "\n"));
+            .handle_terminal_paste(text.replace("\r\n", "\n").replace('\r', "\n"), commit);
         self.refresh_startup_recovery();
     }
 
@@ -733,19 +738,11 @@ impl ChatWidget {
             && self.bottom_pane.preedit_input_enabled()
     }
 
-    pub(crate) fn handle_preedit(&mut self, event: crate::tui::PreeditEvent) {
-        match event {
-            crate::tui::PreeditEvent::Update(text) => {
-                if !text.is_empty() {
-                    self.cancel_startup_submission();
-                }
-                self.bottom_pane.handle_preedit(text);
-            }
-            crate::tui::PreeditEvent::Replace(text) => {
-                self.bottom_pane.handle_preedit(String::new());
-                self.handle_paste(text);
-            }
+    pub(crate) fn handle_preedit(&mut self, text: String) {
+        if !text.is_empty() {
+            self.cancel_startup_submission();
         }
+        self.bottom_pane.handle_preedit(text);
     }
 
     pub(crate) fn is_in_paste_burst(&self) -> bool {

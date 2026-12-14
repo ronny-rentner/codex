@@ -38,6 +38,7 @@ fn handle_cloud_switch_event(
     event: tui::TuiEvent,
     progress: CloudSwitchProgress,
 ) -> ControlFlow<()> {
+    let (event, commit) = event.route_commit_as_paste();
     let screen_size = match tui.screen_size_for_event(&event) {
         Ok(size) => size,
         Err(error) => {
@@ -108,7 +109,7 @@ fn handle_cloud_switch_event(
         }
         tui::TuiEvent::Paste(text) => {
             app.cancel_pending_key_chord();
-            app.chat_widget.handle_paste(text);
+            app.chat_widget.handle_terminal_paste(text, commit);
             show_cloud_switch_hint(app, progress);
         }
         tui::TuiEvent::Draw
@@ -130,6 +131,7 @@ fn handle_cloud_switch_event(
             show_cloud_switch_hint(app, progress);
         }
         tui::TuiEvent::Preedit(text) => app.chat_widget.handle_preedit(text),
+        tui::TuiEvent::Commit(_) => unreachable!(),
         tui::TuiEvent::Mouse(mouse) => {
             app.start_right_click_paste(tui, mouse, ClipboardPasteContext::DraftHandoff);
         }

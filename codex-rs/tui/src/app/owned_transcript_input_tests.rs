@@ -822,6 +822,8 @@ async fn raw_multiline_paste_defers_rendering_and_submits_once() -> Result<()> {
     tui.set_owned_screen(/*owned*/ true)?;
     app.local_settings.tui.animations = false;
     app.transcript_cells = vec![Arc::new(PlainHistoryCell::new(vec!["Before paste".into()]))];
+    app.handle_tui_event(&mut tui, &mut server, TuiEvent::Draw)
+        .await?;
     tokio::time::pause();
     // Draw before any time has passed. The next key can still turn this into a paste.
     app.handle_tui_event(

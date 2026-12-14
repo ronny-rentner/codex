@@ -228,7 +228,7 @@ impl App {
                         _ => false,
                     }
             }
-            TuiEvent::Paste(_) | TuiEvent::Preedit(_) | TuiEvent::FocusLost | TuiEvent::Resume => {
+            TuiEvent::Paste(_) | TuiEvent::Commit(_) | TuiEvent::Preedit(_) | TuiEvent::FocusLost | TuiEvent::Resume => {
                 false
             }
         };

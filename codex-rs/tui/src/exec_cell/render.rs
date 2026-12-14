@@ -211,7 +211,7 @@ fn activity_marker(start_time: Option<Instant>, animations_enabled: bool) -> Spa
 
 impl HistoryCell for ExecCell {
     fn has_stable_transcript_height(&self) -> bool {
-        !self.is_active()
+        !self.animations_enabled() || !self.is_active()
     }
 
     fn append_reasoning(&mut self, cell: Box<dyn HistoryCell>) -> Result<(), Box<dyn HistoryCell>> {

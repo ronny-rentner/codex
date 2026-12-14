@@ -850,16 +850,6 @@ impl ModelClient {
             websocket_session.reset(Some("other"));
             websocket_session.auth_owner = auth_owner;
         }
-        if let Some(sender) = &self.event_sender
-            && let Err(error) = sender.try_send(ProtocolEvent {
-                id: String::new(),
-                msg: EventMsg::ModelTransport(ModelTransportEvent {
-                    websocket_enabled: self.responses_websocket_enabled(),
-                }),
-            })
-        {
-            warn!(%error, "failed to report model transport");
-        }
         ModelClientSession {
             client: self.clone(),
             websocket_session,
@@ -910,16 +900,6 @@ impl ModelClient {
                     ("http_status_code", status.as_deref().unwrap_or("none")),
                 ],
             );
-            if let Some(sender) = &self.event_sender
-                && let Err(error) = sender.try_send(ProtocolEvent {
-                    id: String::new(),
-                    msg: EventMsg::ModelTransport(ModelTransportEvent {
-                        websocket_enabled: false,
-                    }),
-                })
-            {
-                warn!(%error, "failed to report HTTP fallback transport");
-            }
         }
 
         self.store_cached_websocket_session(WebsocketSession::default());
@@ -2966,6 +2946,17 @@ impl ModelClientSession {
         .into_raw_stream()
     }
 
+    fn report_model_transport(&self, websocket_enabled: bool) {
+        if let Some(sender) = &self.client.event_sender
+            && let Err(error) = sender.try_send(ProtocolEvent {
+                id: String::new(),
+                msg: EventMsg::ModelTransport(ModelTransportEvent { websocket_enabled }),
+            })
+        {
+            warn!(%error, "failed to report model transport");
+        }
+    }
+
     pub(crate) async fn open_model_response(
         &mut self,
         prompt: &Arc<Prompt>,
@@ -2993,12 +2984,15 @@ impl ModelClientSession {
                         )
                         .await?
                     {
-                        WebsocketStreamOutcome::Stream(stream) => return Ok(*stream),
+                        WebsocketStreamOutcome::Stream(stream) => {
+                            self.report_model_transport(/*websocket_enabled*/ true);
+                            return Ok(*stream);
+                        }
                         WebsocketStreamOutcome::FallbackToHttp => {}
                     }
                 }
 
-                ResponsesHttpExecutor::new(&self.client)
+                let stream = ResponsesHttpExecutor::new(&self.client)
                     .stream_responses_http(
                         &self.turn_state,
                         /*expected_auth_owner*/ None,
@@ -3010,7 +3004,9 @@ impl ModelClientSession {
                         responses_metadata,
                         inference_trace,
                     )
-                    .await
+                    .await?;
+                self.report_model_transport(/*websocket_enabled*/ false);
+                Ok(stream)
             }
         }
     }

@@ -844,6 +844,7 @@ impl App {
                 if tui.is_owned_screen()
                     && view.transcript_view.toggle_pending_patch(&view.transcript_cells, thread_id, id)
                 {
+                    self.remember_file_diff_expansion().await;
                     tui.frame_requester().schedule_frame();
                 } else {
                     self.open_transcript_overlay(tui);

@@ -251,6 +251,9 @@ impl ThreadView {
         let mut output = HistoryOutput::for_view(tui, self);
         match event {
             AppEvent::InsertHistoryCell(cell) => self.insert_history_cell(&mut output, cell),
+            AppEvent::FileChangeDeclined { thread_id, id } => {
+                self.mark_file_change_declined(&mut output, thread_id, &id);
+            }
             AppEvent::CommitRealtimeTranscriptHistory => {
                 for cell in self.chat_widget.take_realtime_transcript_history() {
                     self.insert_history_cell(&mut output, cell);
@@ -441,4 +444,31 @@ impl ThreadView {
         }
         self.chat_widget.request_redraw();
     }
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn background_decline_updates_the_owning_transcript() -> Result<()> {
+    let mut app = super::test_support::make_test_app().await;
+    let tui = crate::tui::test_support::make_test_tui()?;
+    let view = app.thread_views.current_mut();
+    let patch = history_cell::new_patch_event(
+        HashMap::from([(
+            PathBuf::from("sample.txt"),
+            crate::diff_model::FileChange::Add { content: "example".into() },
+        )]),
+        &view.chat_widget.config_ref().cwd,
+    )
+    .with_activity_id("edit".into());
+    view.apply_background_event(&tui, AppEvent::InsertHistoryCell(Box::new(patch)));
+    view.apply_background_event(
+        &tui,
+        AppEvent::FileChangeDeclined {
+            thread_id: view.chat_widget.thread_id(),
+            id: "edit".into(),
+        },
+    );
+    assert!(view.transcript_cells.last().unwrap().display_lines(80).iter()
+        .any(|line| line.to_string().contains("Edit declined")));
+    Ok(())
 }

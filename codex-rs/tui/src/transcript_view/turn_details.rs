@@ -434,7 +434,7 @@ impl TranscriptView {
         let entry = details.rows.get(index).filter(|entry| entry.key == key)?;
         if let Some(parent) = entry.parent
             && let Some(TurnRow::Prompt { id, .. }) = &details.rows[parent].row
-            && !self.disclosure.expanded.contains(id)
+            && !self.is_activity_expanded(std::slice::from_ref(id))
         {
             return Some(TurnRow::Hidden);
         }

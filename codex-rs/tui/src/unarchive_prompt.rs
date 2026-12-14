@@ -61,6 +61,7 @@ pub(crate) async fn run_unarchive_prompt(
                 }
             }
             TuiEvent::Paste(_)
+            | TuiEvent::Commit(_)
             | TuiEvent::Draw
             | TuiEvent::Resize(_)
             | TuiEvent::Resume

@@ -50,6 +50,7 @@ impl Tui {
             TuiEvent::Key(_)
             | TuiEvent::Mouse(_)
             | TuiEvent::Paste(_)
+            | TuiEvent::Commit(_)
             | TuiEvent::Preedit(_)
             | TuiEvent::FocusLost => cached,
         };
@@ -63,6 +64,7 @@ impl Tui {
             TuiEvent::Key(_)
                 | TuiEvent::Mouse(_)
                 | TuiEvent::Paste(_)
+                | TuiEvent::Commit(_)
                 | TuiEvent::Preedit(_)
                 | TuiEvent::FocusLost
         ))

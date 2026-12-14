@@ -9,6 +9,11 @@
 >
 > **Fixed settings and experimental feature unification have not been verified to solve it.**
 
+## Before proposing or running a build or test
+
+- Use the fork’s [locked Linux build](../README-fork.md#build-and-launch) and [test recipe](../README-fork.md#run-tests). Keep the package selection, profile, linker, compiler flags and cache locations unchanged.
+- To narrow a test run, append only test-name filters. Never substitute `-p` or a different test target as a performance shortcut.
+
 ## The trap
 
 With Cargo's default feature resolution, selecting a package with `-p codex-core` can change the features enabled in shared dependencies. It does more than select which tests to run.

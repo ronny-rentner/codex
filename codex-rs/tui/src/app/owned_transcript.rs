@@ -27,6 +27,7 @@ use crate::keymap::KeymapContext;
 use crate::keymap::bindings_for_action;
 use crate::keymap::configured_binding_for_action;
 use crate::keymap::keymap_action_ids;
+use crate::legacy_core::config::edit::ConfigEdit;
 use crate::motion::MotionMode;
 use crate::pager_overlay::TranscriptHistoryState;
 use crate::sidebar_tab_strip::TabState;
@@ -182,6 +183,7 @@ impl ThreadView {
         let transcript_width = chat_widget.history_wrap_width(width);
         let view = &mut self.transcript_view;
         view.show_follow_control = settings.tui.show_follow_control;
+        view.expand_file_diffs = settings.tui.expand_file_diffs;
         view.mouse_scroll_speed = settings.tui.mouse_scroll_speed.unwrap_or(1.0);
         view.copy_on_select = settings.copy_on_select();
         view.copy_on_select_clear_selection = settings.tui.copy_on_select_clear_selection;
@@ -1343,6 +1345,31 @@ impl App {
         self.draw_pet_images(tui, size, rendered_area)
     }
 
+    pub(super) async fn remember_file_diff_expansion(&mut self) {
+        let Some(expanded) = self.transcript_view.pending_file_diff_expansion.take() else {
+            return;
+        };
+        if expanded == self.local_settings.tui.expand_file_diffs {
+            return;
+        }
+        let edit = ConfigEdit::SetPath {
+            segments: vec!["tui".into(), "expand_file_diffs".into()],
+            value: toml_edit::value(expanded),
+        };
+        if let Err(err) =
+            ConfigEditsBuilder::for_config_path(self.local_settings.user_config_path.as_path())
+                .with_edits([edit])
+                .apply()
+                .await
+        {
+            self.chat_widget
+                .add_error_message(format!("Failed to save file diff preference: {err}"));
+            return;
+        }
+        self.local_settings.tui.expand_file_diffs = expanded;
+        self.chat_widget.local_settings.tui.expand_file_diffs = expanded;
+    }
+
     /// Keep modal input ownership while allowing selection, copying, and disclosure in the visible transcript.
     pub(super) fn handle_owned_transcript_event(
         &mut self,
@@ -1598,6 +1625,16 @@ impl App {
             self.close_transcript_overlay(tui);
             return Ok(true);
         }
+        if matches!(event, TuiEvent::Key(key) if self.keymap.app.open_transcript.is_pressed(*key))
+            && !has_modal
+            && !self.backtrack.overlay_preview_active
+        {
+            let view = self.thread_views.current_mut();
+            if view.transcript_view.toggle_visible_patch(&view.transcript_cells) {
+                tui.frame_requester().schedule_frame();
+                return Ok(true);
+            }
+        }
         let chat_scroll = match event {
             TuiEvent::Key(key) if self.keymap.chat.scroll_up.is_pressed(*key) => Some(-1),
             TuiEvent::Key(key) if self.keymap.chat.scroll_down.is_pressed(*key) => Some(1),
@@ -1684,7 +1721,7 @@ impl App {
             TuiEvent::Mouse(mouse) => thread_view
                 .transcript_view
                 .handle_mouse(*mouse, &thread_view.transcript_cells),
-            TuiEvent::Paste(text) => {
+            TuiEvent::Paste(text) | TuiEvent::Commit(text) => {
                 if self.transcript_view.is_select_mode()
                     && !self.transcript_view.is_search_editing()
                 {

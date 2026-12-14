@@ -835,7 +835,7 @@ async fn run_session_picker_event_loop(
                             return Ok(sel);
                         }
                     }
-                    TuiEvent::Paste(pasted) => {
+                    TuiEvent::Paste(pasted) | TuiEvent::Commit(pasted) => {
                         state.handle_paste(pasted);
                     }
                     TuiEvent::Draw | TuiEvent::Resume | TuiEvent::Resize(_) | TuiEvent::FocusGained => {

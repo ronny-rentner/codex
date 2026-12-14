@@ -23,18 +23,13 @@ use crate::tui::TuiEvent;
 impl StartupDraftPump {
     pub(super) fn handle_event(&mut self, tui: &mut Tui, event: TuiEvent) -> io::Result<()> {
         let screen_size = tui.screen_size_for_event(&event)?;
-        if let TuiEvent::Preedit(preedit) = event {
+        if let TuiEvent::Preedit(text) = event {
             self.key_chord_matcher.cancel();
             self.cancel_submission();
-            match preedit {
-                crate::tui::PreeditEvent::Update(text) => self.bottom_pane.handle_preedit(text),
-                crate::tui::PreeditEvent::Replace(text) => {
-                    self.bottom_pane.handle_preedit(String::new());
-                    self.bottom_pane.handle_paste(text);
-                }
-            }
+            self.bottom_pane.handle_preedit(text);
             return self.draw(tui, screen_size);
         }
+        let (event, commit) = event.route_commit_as_paste();
         if matches!(&event, TuiEvent::Key(key)
             if key.code == KeyCode::Esc
                 && key.modifiers.is_empty()
@@ -92,7 +87,7 @@ impl StartupDraftPump {
                     }
                     return Ok(());
                 }
-                TuiEvent::FocusLost | TuiEvent::Mouse(_) | TuiEvent::Preedit(_) => {
+                TuiEvent::FocusLost | TuiEvent::Mouse(_) | TuiEvent::Preedit(_) | TuiEvent::Commit(_) => {
                     self.pending_paste_newline = Some((started_at, newlines));
                     return Ok(());
                 }
@@ -211,14 +206,15 @@ impl StartupDraftPump {
                 if self.initial_screen == StartupDraftInitialScreen::Composer {
                     self.cancel_submission();
                     self.bottom_pane.flush_composer_paste_burst();
-                    self.bottom_pane.handle_paste(text);
+                    self.bottom_pane.handle_terminal_paste(text, commit);
                 }
             }
             TuiEvent::Draw
             | TuiEvent::Resize(_)
             | TuiEvent::Resume
             | TuiEvent::FocusGained
-            | TuiEvent::Preedit(_) => {}
+            | TuiEvent::Preedit(_)
+            | TuiEvent::Commit(_) => {}
             TuiEvent::FocusLost => {
                 self.blossom.borrow_mut().cancel_replay();
                 return Ok(());

@@ -79,6 +79,7 @@ pub(crate) async fn run_update_prompt_if_needed(
                     crate::key_hint::base_layout_shortcut(key_event).unwrap_or(key_event),
                 ),
                 TuiEvent::Paste(_)
+                | TuiEvent::Commit(_)
                 | TuiEvent::Preedit(_)
                 | TuiEvent::FocusLost
                 | TuiEvent::Mouse(_) => {}

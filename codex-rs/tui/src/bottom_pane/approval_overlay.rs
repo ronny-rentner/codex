@@ -629,6 +629,17 @@ impl BottomPaneView for ApprovalOverlay {
         }
     }
 
+    fn handle_commit(&mut self, text: String) -> bool {
+        let pending = self.approval_count();
+        for ch in text.chars() {
+            self.handle_key_event(KeyCode::Char(ch).into());
+            if self.approval_count() != pending {
+                break;
+            }
+        }
+        !text.is_empty()
+    }
+
     fn on_ctrl_c(&mut self) -> CancellationEvent {
         self.cancel_current_request();
         CancellationEvent::Handled

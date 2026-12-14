@@ -467,12 +467,14 @@ impl App {
                     || self.keymap.pager.half_page_down.is_pressed(*key)
                     || self.keymap.pager.jump_top.is_pressed(*key)
                     || self.keymap.pager.jump_bottom.is_pressed(*key)));
+            let restore_mouse_capture = |tui: &mut tui::Tui| {
+                if let Err(err) = tui.set_mouse_capture(tui::MouseCapture::Inherit) {
+                    tracing::warn!(%err, "failed to restore mouse capture after transcript error");
+                }
+            };
             let completed_copy = if scrolling && !t.is_dot_exchange() {
                 let result = tui.with_shortcut_hud(hud, |tui| t.handle_event(tui, event));
-                if result.is_err() {
-                    let _ = tui.set_mouse_capture(tui::MouseCapture::Inherit);
-                }
-                result?
+                result.inspect_err(|_| restore_mouse_capture(tui))?
             } else {
                 // Refresh visible rows before selection captures this live revision.
                 let completed_copy = t.prepare_event(tui, &event);
@@ -482,10 +484,7 @@ impl App {
                     tui.with_shortcut_hud(hud, |tui| t.draw(tui))
                         .map_err(Into::into)
                 };
-                if result.is_err() {
-                    let _ = tui.set_mouse_capture(tui::MouseCapture::Inherit);
-                }
-                result?;
+                result.inspect_err(|_| restore_mouse_capture(tui))?;
                 let Some(Overlay::Transcript(t)) = &mut self.overlay else {
                     return Ok(());
                 };

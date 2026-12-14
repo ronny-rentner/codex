@@ -1,5 +1,6 @@
 ---
 source: tui/src/transcript_view_tests.rs
+assertion_line: 438
 expression: "frames.join(\"\\n\\n\")"
 ---
 three visible
@@ -23,7 +24,7 @@ clipped line
 command only
 • Ran echo a …
   └ (no output)
-    + Show details
+    + Show details (⌃t to expand)
 
 storage truncated
 • Running echo

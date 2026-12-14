@@ -1,0 +1,25 @@
+# STOP: BUILD/TEST CACHE WARNING. THIS MISTAKE MUST NOT BE REPEATED.
+# Read test-build-cache-trap.md before changing Cargo build/test selection.
+# Selecting fewer packages changes shared dependency features and triggers recompilation.
+
+set working-directory := "../codex-rs"
+set positional-arguments
+
+# Run the upstream Cargo build in background.slice.
+[linux]
+build-linux *args:
+    systemd-run --user --collect --wait --verbose --service-type=exec \
+        --slice=background.slice --same-dir --setenv=PATH \
+        cargo build --profile dev-small --config 'target.x86_64-unknown-linux-gnu.rustflags=["-C","link-arg=-fuse-ld=lld"]' "$@"
+
+# Run upstream tests in background.slice; arguments are test-name filters only.
+# WARNING: Changing package selection changes shared dependency features and triggers recompilation.
+# Reject build-option overrides to prevent repeating that cache-reuse failure; only test-name filters may vary.
+# Details: [Repeated package-selection cache trap](test-build-cache-trap.md).
+[linux]
+test-linux *filters:
+    for filter in "$@"; do case "$filter" in -*) printf '%s\n' 'test-linux accepts test-name filters only; build options are fixed.' >&2; exit 2;; esac; done
+    systemd-run --user --collect --wait --verbose --service-type=exec \
+        --slice=background.slice --same-dir --setenv=PATH \
+        just --justfile ../justfile test --locked --cargo-profile dev-small \
+        --config 'target.x86_64-unknown-linux-gnu.rustflags=["-C","link-arg=-fuse-ld=lld"]' -- "$@"

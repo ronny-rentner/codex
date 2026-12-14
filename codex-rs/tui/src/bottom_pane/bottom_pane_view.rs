@@ -161,6 +161,10 @@ pub(crate) trait BottomPaneView: Renderable {
         false
     }
 
+    fn handle_commit(&mut self, text: String) -> bool {
+        self.handle_paste(text)
+    }
+
     /// Flush any pending paste-burst state. Return true if state changed.
     ///
     /// This lets a modal that reuses `ChatComposer` participate in the same

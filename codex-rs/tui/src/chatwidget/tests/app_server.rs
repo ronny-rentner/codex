@@ -1660,10 +1660,12 @@ async fn live_app_server_command_execution_strips_shell_wrapper() {
 #[tokio::test]
 async fn live_app_server_command_output_delta_transcript_snapshot() {
     let (mut chat, mut rx, _op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
+    chat.local_settings.tui.animations = false;
     chat.on_task_started();
     begin_exec(&mut chat, "cmd-1", "printf 'stdout\\nstderr\\n'");
 
     for delta in ["stdout\n", "stderr\n"] {
+        let before = chat.active_cell_transcript_key();
         chat.handle_server_notification(
             ServerNotification::CommandExecutionOutputDelta(
                 codex_app_server_protocol::CommandExecutionOutputDeltaNotification {
@@ -1675,6 +1677,7 @@ async fn live_app_server_command_output_delta_transcript_snapshot() {
             ),
             /*replay_kind*/ None,
         );
+        assert_ne!(chat.active_cell_transcript_key(), before);
     }
 
     let active = active_blob(&chat);

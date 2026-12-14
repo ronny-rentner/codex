@@ -1061,6 +1061,10 @@ pub struct Tui {
     #[serde(default = "default_true")]
     pub collapse_turn_details: bool,
 
+    /// Remember whether the last inline file diff was expanded. Defaults to `false`.
+    #[serde(default)]
+    pub expand_file_diffs: bool,
+
     /// Maximum width of the conversation and prompt box, in terminal columns.
     /// Unset uses the available width. Raw inline scrollback keeps native terminal wrapping.
     #[serde(default, deserialize_with = "deserialize_max_conversation_width")]

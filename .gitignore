@@ -71,6 +71,8 @@ coverage/
 
 # personal files
 personal/*
+!personal/agent-errors.md
+!personal/justfile
 !personal/merge-workflow.md
 !personal/test-build-cache-trap.md
 

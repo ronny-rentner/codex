@@ -39,7 +39,7 @@ pub(super) fn cell(text: impl Into<String>) -> Arc<dyn HistoryCell> {
     })
 }
 
-fn prompt(text: impl Into<String>) -> Arc<dyn HistoryCell> {
+pub(super) fn prompt(text: impl Into<String>) -> Arc<dyn HistoryCell> {
     Arc::new(new_user_prompt(
         text.into(),
         Vec::new(),
@@ -299,6 +299,34 @@ fn page_keys_follow_pager_scroll_bindings() {
         "page_keys_follow_pager_scroll_bindings",
         frames.join("\n\n")
     );
+}
+
+#[test]
+fn restored_file_diff_keeps_its_button_when_collapsed_at_the_top() {
+    let patch = crate::history_cell::new_patch_event(
+        std::collections::HashMap::from([(
+            std::path::PathBuf::from("example.txt"),
+            crate::diff_model::FileChange::Add { content: "line\n".repeat(30) },
+        )]),
+        std::path::Path::new("."),
+    );
+    let mut cells: Vec<Arc<dyn HistoryCell>> = vec![Arc::new(patch)];
+    let mut view = TranscriptView::default();
+    view.entry_layout(&cells, /*index*/ 0, /*full_content*/ true);
+    view.expand_file_diffs = true;
+    let expanded = render(&mut view, &cells, /*width*/ 60, /*height*/ 10);
+    assert!(text(&expanded).lines().last().unwrap().contains("Hide details"));
+    assert!(view.toggle_disclosure_at(&cells, /*column*/ 4, /*row*/ 9));
+    for _ in 0..2 {
+        let collapsed = render(&mut view, &cells, /*width*/ 60, /*height*/ 10);
+        assert!(text(&collapsed).lines().last().unwrap().contains("Show details"));
+    }
+    assert!(view.toggle_disclosure_at(&cells, /*column*/ 4, /*row*/ 9));
+    assert_eq!(text(&render(&mut view, &cells, 60, 10)), text(&expanded));
+    cells.push(cell("later output\n".repeat(20)));
+    view.scroll(&cells, /*rows*/ 15);
+    render(&mut view, &cells, 60, 10);
+    assert!(!view.toggle_visible_patch(&cells));
 }
 
 #[test]

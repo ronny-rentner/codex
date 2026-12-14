@@ -1878,7 +1878,7 @@ See the Codex keymap documentation for supported actions and examples."
                                 &event,
                                 TuiEvent::Key(key)
                                     if matches!(key.kind, KeyEventKind::Press | KeyEventKind::Repeat)
-                            ) || matches!(&event, TuiEvent::Paste(_)))
+                            ) || matches!(&event, TuiEvent::Paste(_) | TuiEvent::Commit(_)))
                                 && !app.reconnect.offline
                                 && pending_startup_draft.is_none()
                                 && !waiting_for_initial_session_configured

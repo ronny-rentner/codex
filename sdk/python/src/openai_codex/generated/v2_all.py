@@ -3176,6 +3176,14 @@ class ModelServiceTier(BaseModel):
     name: str
 
 
+class ModelTransportNotification(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    thread_id: Annotated[str, Field(alias="threadId")]
+    websocket_enabled: Annotated[bool, Field(alias="websocketEnabled")]
+
+
 class ModelUpgradeInfo(BaseModel):
     model_config = ConfigDict(
         populate_by_name=True,
@@ -5133,6 +5141,21 @@ class ModelReroutedServerNotification(BaseModel):
     ] = None
     method: Annotated[Literal["model/rerouted"], Field(title="Model/reroutedNotificationMethod")]
     params: ModelReroutedNotification
+
+
+class ModelTransportServerNotification(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    emitted_at_ms: Annotated[
+        int | None,
+        Field(
+            alias="emittedAtMs",
+            description="Unix timestamp (in milliseconds) when app-server emitted this notification.",
+        ),
+    ] = None
+    method: Annotated[Literal["model/transport"], Field(title="Model/transportNotificationMethod")]
+    params: ModelTransportNotification
 
 
 class ModelVerificationServerNotification(BaseModel):
@@ -14938,6 +14961,7 @@ class ServerNotification(
         | ItemReasoningTextDeltaServerNotification
         | ThreadCompactedServerNotification
         | ModelReroutedServerNotification
+        | ModelTransportServerNotification
         | ModelVerificationServerNotification
         | ModelProviderAuthRecoveryStartedServerNotification
         | ModelProviderAuthRecoveryCompletedServerNotification
@@ -15029,6 +15053,7 @@ class ServerNotification(
         | ItemReasoningTextDeltaServerNotification
         | ThreadCompactedServerNotification
         | ModelReroutedServerNotification
+        | ModelTransportServerNotification
         | ModelVerificationServerNotification
         | ModelProviderAuthRecoveryStartedServerNotification
         | ModelProviderAuthRecoveryCompletedServerNotification

@@ -514,8 +514,8 @@ impl<S: EventSource + Default + Unpin> TuiEventStream<S> {
             }
             Event::CellSize(_, _) => None,
             Event::Paste(pasted) => Some(TuiEvent::Paste(pasted)),
-            Event::Preedit(text) => Some(TuiEvent::Preedit(super::PreeditEvent::Update(text))),
-            Event::ReplacePreedit(text) => Some(TuiEvent::Preedit(super::PreeditEvent::Replace(text))),
+            Event::Preedit(text) => Some(TuiEvent::Preedit(text)),
+            Event::ReplacePreedit(text) => Some(TuiEvent::Commit(text)),
             Event::FocusGained => {
                 self.terminal_focused.store(true, Ordering::Relaxed);
                 Some(TuiEvent::FocusGained)
@@ -723,15 +723,24 @@ mod tests {
     }
 
     #[tokio::test(flavor = "current_thread")]
+    async fn only_marked_pastes_are_commits() {
+        let (broker, handle, _draw_tx, draw_rx, terminal_focused) = setup();
+        let mut stream = make_stream(broker, draw_rx, terminal_focused);
+        handle.send(Ok(Event::ReplacePreedit("hello".into())));
+        handle.send(Ok(Event::Paste("hello".into())));
+        assert!(matches!(stream.next().await, Some(TuiEvent::Commit(text)) if text == "hello"));
+        assert!(matches!(stream.next().await, Some(TuiEvent::Paste(text)) if text == "hello"));
+    }
+
+    #[tokio::test(flavor = "current_thread")]
     async fn preedit_clear_is_delivered_before_normal_commit_input() {
         let (broker, handle, _draw_tx, draw_rx, terminal_focused) = setup();
         let mut stream = make_stream(broker, draw_rx, terminal_focused);
         handle.send(Ok(Event::Preedit("one\ntwo".into())));
         handle.send(Ok(Event::Preedit(String::new())));
         handle.send(Ok(Event::Key(KeyCode::Char('o').into())));
-        use crate::tui::PreeditEvent;
-        assert!(matches!(stream.next().await, Some(TuiEvent::Preedit(PreeditEvent::Update(text))) if text == "one\ntwo"));
-        assert!(matches!(stream.next().await, Some(TuiEvent::Preedit(PreeditEvent::Update(text))) if text.is_empty()));
+        assert!(matches!(stream.next().await, Some(TuiEvent::Preedit(text)) if text == "one\ntwo"));
+        assert!(matches!(stream.next().await, Some(TuiEvent::Preedit(text)) if text.is_empty()));
         assert!(
             matches!(stream.next().await, Some(TuiEvent::Key(key)) if key.code == KeyCode::Char('o'))
         );

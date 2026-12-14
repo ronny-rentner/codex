@@ -117,6 +117,8 @@ pub(crate) struct TranscriptView {
     position: Position,
     follow_control: follow_control::FollowControl,
     pub(crate) show_follow_control: bool,
+    pub(crate) expand_file_diffs: bool,
+    pub(crate) pending_file_diff_expansion: Option<bool>,
     copy_feedback: Option<composer_gap::CopyFeedback>,
     composer_tip: Option<(Rect, HyperlinkLine)>,
     turn_tip_key: Option<EntryKey>,
@@ -169,6 +171,8 @@ impl Default for TranscriptView {
             position: Position::Latest,
             follow_control: follow_control::FollowControl::default(),
             show_follow_control: true,
+            expand_file_diffs: false,
+            pending_file_diff_expansion: None,
             copy_feedback: None,
             composer_tip: None,
             turn_tip_key: None,
@@ -291,16 +295,16 @@ impl TranscriptView {
         {
             self.reveal_select_cursor(cells);
         }
-        if let Some(key) = self.disclosure.anchor_control.take()
-            && let Position::Reading(mut anchor) = self.position
+        let control = if let Some(key) = self.disclosure.anchor_control.take()
+            && let Position::Reading(anchor) = self.position
             && anchor.key == key
             && let Some(layout) = self.layout(cells, anchor.index)
             && let Some(row) = layout.disclosure_row()
         {
-            anchor.offset = layout.position_at(row, /*column*/ 0);
-            anchor.row_bias = layout.row_for_offset(anchor.offset) as isize - row as isize;
-            self.position = Position::Reading(anchor);
-        }
+            Some((anchor.index, row))
+        } else {
+            None
+        };
         if (resized || previous_viewport_height != area.height || select_reveal_pending)
             && self.selection.is_none()
             && !self.is_search_editing()
@@ -335,7 +339,16 @@ impl TranscriptView {
             && self.selection.is_none()
             && matches!(self.position, Position::Reading(_));
         let render_start = |view: &mut Self| {
-            let start = view.start(cells);
+            // A pinned prompt can take the first row. Count back from the control in each layout.
+            if let Some((index, row)) = control
+                && let Some((click, _)) = view.disclosure.clicked_control
+            {
+                let above = click.y.saturating_sub(view.area.y).min(view.area.height - 1);
+                let (start, gap) = view.move_up(cells, index, row, usize::from(above));
+                view.disclosure.clicked_control = Some((click, gap as u16));
+                return start;
+            }
+            let start = control.unwrap_or_else(|| view.start(cells));
             if clamp_after_collapse {
                 start.min(view.bottom_start(cells))
             } else {
@@ -384,7 +397,22 @@ impl TranscriptView {
                 self.suppressed_prompt_header = Some(header_position);
             }
         }
+        // A short transcript can run out of rows above a newly collapsed control.
+        if let Some((_, gap)) = self.disclosure.clicked_control
+            && gap > 0
+            && self.is_activity_focused()
+        {
+            let gap = gap.min(body.height - 1);
+            body.y += gap;
+            body.height -= gap;
+            self.area = body;
+        }
         let area = body;
+        if control.is_some()
+            && let Some(layout) = self.layout(cells, start.0)
+        {
+            self.read_from_row(cells, start.0, start.1, &layout);
+        }
         let (mut index, mut row) = start;
         let mut entry_activity_ids: Option<(usize, Arc<[String]>)> = None;
         for y in area.top()..area.bottom() {
@@ -770,6 +798,7 @@ impl TranscriptView {
 
     pub(crate) fn scroll(&mut self, cells: &[Arc<dyn HistoryCell>], rows: isize) {
         if rows != 0 {
+            self.disclosure.clicked_control = None;
             self.disclosure.resume_after_approval = None;
             self.last_click = None;
             self.cancel_beginning();
@@ -955,39 +984,50 @@ impl TranscriptView {
         )
     }
 
-    fn move_rows(
+    /// Return the first row and any space left above the beginning of the transcript.
+    fn move_up(
         &mut self,
         cells: &[Arc<dyn HistoryCell>],
         mut index: usize,
         mut row: usize,
+        mut remaining: usize,
+    ) -> ((usize, usize), usize) {
+        while remaining > row && index > 0 {
+            if !self.detailed
+                && cells.get(index).is_some_and(|cell| {
+                    cell.as_any().is::<crate::history_cell::ClearScreenHeader>()
+                })
+            {
+                return ((index, 0), remaining - row);
+            }
+            remaining -= row;
+            index -= 1;
+            row = self
+                .layout(cells, index)
+                .map_or(/*default*/ 0, |l| l.row_count());
+        }
+        // At the beginning, hidden entries are not preceding content. Keep the first
+        // visible entry at the same position whether it is live or committed.
+        if index == 0
+            && remaining >= row
+            && let Some(first) = self.next_nonempty(cells, index)
+            && let Some(layout) = self.layout(cells, first)
+        {
+            let separator = usize::from(layout.separated);
+            return ((first, separator), remaining - row + separator);
+        }
+        ((index, row.saturating_sub(remaining)), 0)
+    }
+
+    fn move_rows(
+        &mut self,
+        cells: &[Arc<dyn HistoryCell>],
+        mut index: usize,
+        row: usize,
         rows: isize,
     ) -> (usize, usize) {
         if rows < 0 {
-            let mut remaining = rows.unsigned_abs();
-            while remaining > row && index > 0 {
-                if !self.detailed
-                    && cells.get(index).is_some_and(|cell| {
-                        cell.as_any().is::<crate::history_cell::ClearScreenHeader>()
-                    })
-                {
-                    return (index, 0);
-                }
-                remaining -= row;
-                index -= 1;
-                row = self
-                    .layout(cells, index)
-                    .map_or(/*default*/ 0, |l| l.row_count());
-            }
-            // At the beginning, hidden entries are not preceding content. Keep the first
-            // visible entry at the same position whether it is live or committed.
-            if index == 0
-                && remaining >= row
-                && let Some(first) = self.next_nonempty(cells, index)
-                && let Some(layout) = self.layout(cells, first)
-            {
-                return (first, usize::from(layout.separated));
-            }
-            return (index, row.saturating_sub(remaining));
+            return self.move_up(cells, index, row, rows.unsigned_abs()).0;
         }
         let mut remaining = row.saturating_add(rows as usize);
         while let Some(layout) = self.layout(cells, index) {

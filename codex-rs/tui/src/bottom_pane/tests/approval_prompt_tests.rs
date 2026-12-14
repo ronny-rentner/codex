@@ -2,6 +2,32 @@ use super::*;
 use pretty_assertions::assert_eq;
 
 #[test]
+fn approval_shortcut_accepts_only_marked_pastes() {
+    let (tx, mut rx) = unbounded_channel();
+    let mut pane = test_pane(AppEventSender::new(tx));
+    pane.push_approval_request(exec_request(), &Features::default());
+    pane.handle_preedit("y".into());
+    pane.handle_paste("y".into());
+    assert!(pane.has_active_modal());
+    assert!(pane.composer_has_preedit());
+    pane.handle_terminal_paste("y".into(), /*commit*/ true);
+    assert!(!pane.has_active_modal());
+    assert!(!pane.composer_has_preedit());
+    assert!(pane.composer_text().is_empty());
+    let mut decisions = Vec::new();
+    while let Ok(event) = rx.try_recv() {
+        if let AppEvent::SubmitThreadOp {
+            op: Op::ExecApproval { decision, .. },
+            ..
+        } = event
+        {
+            decisions.push(decision);
+        }
+    }
+    assert_eq!(decisions, vec![CommandExecutionApprovalDecision::Accept]);
+}
+
+#[test]
 fn preedit_delays_automatic_approval_opening_and_survives_f5_review() {
     let (tx, _rx) = unbounded_channel();
     let mut pane = test_pane(AppEventSender::new(tx));

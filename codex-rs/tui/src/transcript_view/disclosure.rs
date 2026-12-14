@@ -2,7 +2,7 @@
 //! Controls appear only while activity is focused; copied text and full-transcript search remain source based.
 
 use crate::style::accent_color;
-use std::collections::HashSet;
+use std::collections::HashMap;
 
 use crate::bottom_pane::TranscriptFooter;
 use crate::key_hint::KeyBindingListExt;
@@ -16,11 +16,13 @@ use ratatui::style::Style;
 use super::*;
 
 pub(super) struct Disclosure {
-    pub(super) expanded: HashSet<String>,
+    expansion: HashMap<String, bool>,
     pub(super) focused: Option<(EntryKey, Vec<String>)>,
     pub(super) resume_after_approval: Option<(ThreadId, String)>,
     // Resolve against the next layout, once a toggled live row has also been rebuilt.
     pub(super) anchor_control: Option<EntryKey>,
+    // Original hit area and any blank rows needed to keep it under the pointer.
+    pub(super) clicked_control: Option<(Rect, u16)>,
     pub(super) clamp_after_collapse: bool,
     pub(super) live_ids: Vec<String>,
     pub(super) keymap: RuntimeKeymap,
@@ -29,10 +31,11 @@ pub(super) struct Disclosure {
 impl Default for Disclosure {
     fn default() -> Self {
         Self {
-            expanded: HashSet::new(),
+            expansion: HashMap::new(),
             focused: None,
             resume_after_approval: None,
             anchor_control: None,
+            clicked_control: None,
             clamp_after_collapse: false,
             live_ids: Vec::new(),
             keymap: RuntimeKeymap::defaults(),
@@ -41,12 +44,22 @@ impl Default for Disclosure {
 }
 
 impl Disclosure {
-    pub(super) fn is_expanded(&self, ids: &[String]) -> bool {
-        ids.iter().any(|id| self.expanded.contains(id))
+    pub(super) fn expand_group(&mut self, ids: &[String]) {
+        if ids.len() > 1 {
+            self.expansion.extend(ids.iter().cloned().map(|id| (id, true)));
+        }
     }
 }
 
 impl TranscriptView {
+    pub(super) fn is_activity_expanded(&self, ids: &[String]) -> bool {
+        ids.iter().any(|id| {
+            self.disclosure.expansion.get(id).copied().unwrap_or_else(|| {
+                self.expand_file_diffs && id.starts_with("patch:")
+            })
+        })
+    }
+
     pub(crate) fn sync_patch_approval(&mut self, current: Option<(ThreadId, &str)>) {
         if let Some((thread_id, id)) = &self.disclosure.resume_after_approval
             && current != Some((*thread_id, id.as_str()))
@@ -60,10 +73,32 @@ impl TranscriptView {
             return false;
         };
         let was_following = self.is_following();
-        self.toggle_activity(cells, index);
+        self.toggle_activity(cells, index, /*clicked_control*/ None);
         if was_following {
             self.disclosure.resume_after_approval = Some((thread_id, id.to_owned()));
         }
+        true
+    }
+
+    fn visible_activity_index(&self, cells: &[Arc<dyn HistoryCell>]) -> Option<usize> {
+        let focused = self.disclosure.focused.as_ref().and_then(|(key, _)| {
+            self.visible.iter().find(|row| row.key == *key)
+        });
+        let row = focused.or_else(|| self.visible.iter().rev().find(|row| !row.activity_ids.is_empty()))?;
+        self.canonical_activity_index(cells, &row.activity_ids)
+    }
+
+    pub(crate) fn toggle_visible_patch(&mut self, cells: &[Arc<dyn HistoryCell>]) -> bool {
+        if self.detailed || self.mode != HistoryRenderMode::Rich || self.is_select_mode() || self.is_search_editing() {
+            return false;
+        }
+        let Some(index) = self.visible_activity_index(cells) else {
+            return false;
+        };
+        if !cells.get(index).is_some_and(|cell| cell.as_any().is::<crate::history_cell::PatchHistoryCell>()) {
+            return false;
+        }
+        self.toggle_activity(cells, index, /*clicked_control*/ None);
         true
     }
 
@@ -81,6 +116,10 @@ impl TranscriptView {
         cells: &[Arc<dyn HistoryCell>],
         ids: Vec<String>,
     ) -> bool {
+        let expanded = self.is_activity_expanded(&ids);
+        if expanded {
+            self.disclosure.expand_group(&ids);
+        }
         let previous = std::mem::replace(&mut self.disclosure.live_ids, ids);
         let ids = &self.disclosure.live_ids;
         if previous != *ids {
@@ -116,10 +155,6 @@ impl TranscriptView {
             && self.canonical_activity_index(cells, focused).is_none()
         {
             self.disclosure.focused = None;
-        }
-        let expanded = self.disclosure.is_expanded(ids);
-        if expanded {
-            self.disclosure.expanded.extend(ids.iter().cloned());
         }
         expanded
     }
@@ -209,12 +244,19 @@ impl TranscriptView {
             return None;
         }
         let columns = visible.layout.disclosure_columns();
-        let area = Rect::new(
+        let mut area = Rect::new(
             self.area.x + columns.start,
             point.y,
             columns.end - columns.start,
             /*height*/ 1,
         );
+        // The shorter collapse label must still accept a second click on the shortcut hint.
+        if let Some((previous, _)) = self.disclosure.clicked_control
+            && previous.as_position() == area.as_position()
+            && self.disclosure.focused.as_ref().is_some_and(|(key, _)| *key == visible.key)
+        {
+            area.width = area.width.max(previous.width).min(self.area.right() - area.x);
+        }
         area.contains(point).then_some((visible, area))
     }
 
@@ -224,13 +266,13 @@ impl TranscriptView {
         column: u16,
         row: u16,
     ) -> bool {
-        let Some((visible, _)) = self.disclosure_at((column, row).into()) else {
+        let Some((visible, area)) = self.disclosure_at((column, row).into()) else {
             return false;
         };
         let Some(index) = self.canonical_activity_index(cells, &visible.activity_ids) else {
             return false;
         };
-        self.toggle_activity(cells, index);
+        self.toggle_activity(cells, index, Some(area));
         true
     }
 
@@ -247,11 +289,7 @@ impl TranscriptView {
                 self.disclosure.focused = None;
             } else {
                 self.end_selection(cells);
-                let visible = self
-                    .visible
-                    .iter()
-                    .rev()
-                    .find_map(|row| self.canonical_activity_index(cells, &row.activity_ids));
+                let visible = self.visible_activity_index(cells);
                 for index in visible.into_iter().chain((0..=cells.len()).rev()) {
                     if !self.activity_ids(cells, index).is_empty()
                         && self.focus_activity(cells, index)
@@ -278,13 +316,13 @@ impl TranscriptView {
         };
         match action {
             ListAction::Cancel => self.disclosure.focused = None,
-            ListAction::Accept => self.toggle_activity(cells, focused),
+            ListAction::Accept => self.toggle_activity(cells, focused, /*clicked_control*/ None),
             ListAction::MoveLeft | ListAction::MoveRight => {
                 let ids = self.activity_ids(cells, focused);
-                let expanded = self.disclosure.is_expanded(&ids)
+                let expanded = self.is_activity_expanded(&ids)
                     || self.is_search_expanded(self.entry_key(cells, focused));
                 if expanded != (action == ListAction::MoveRight) {
-                    self.toggle_activity(cells, focused);
+                    self.toggle_activity(cells, focused, /*clicked_control*/ None);
                 }
             }
             ListAction::MoveUp
@@ -383,6 +421,7 @@ impl TranscriptView {
         let visible = self.visible.iter().any(|visible| {
             visible.row == row && visible.activity_ids.iter().any(|id| ids.contains(id))
         });
+        self.disclosure.clicked_control = None;
         self.disclosure.focused = Some((self.entry_key(cells, index), ids));
         if !visible {
             self.jump_to_entry(cells, index);
@@ -394,15 +433,22 @@ impl TranscriptView {
         true
     }
 
-    fn toggle_activity(&mut self, cells: &[Arc<dyn HistoryCell>], index: usize) {
+    fn toggle_activity(
+        &mut self,
+        cells: &[Arc<dyn HistoryCell>],
+        index: usize,
+        clicked_control: Option<Rect>,
+    ) {
         let ids = self.activity_ids(cells, index);
         if ids.is_empty() {
             return;
         }
         let key = cells.get(index).map_or(EntryKey::Live, EntryKey::cell);
         let matched = self.is_search_expanded(key);
-        self.disclosure.anchor_control = None;
-        let previous_top = self.visible.first().map(|visible| {
+        self.disclosure.clicked_control = clicked_control.map(|area| (area, 0));
+        self.disclosure.anchor_control = clicked_control.map(|_| key);
+        let previous_top = self.visible.first().filter(|_| clicked_control.is_none());
+        let previous_top = previous_top.map(|visible| {
             let offset = visible.layout.position_at(visible.row, /*column*/ 0);
             if !matched
                 && offset == 0
@@ -456,13 +502,17 @@ impl TranscriptView {
                 offset: 0,
                 row_bias: 0,
             });
-        let collapsing = matched || self.disclosure.is_expanded(&ids);
-        if collapsing {
-            self.disclosure.expanded.retain(|id| !ids.contains(id));
-        } else {
-            self.disclosure.expanded.extend(ids.iter().cloned());
+        let collapsing = matched || self.is_activity_expanded(&ids);
+        for id in &ids {
+            if id.starts_with("patch:") {
+                self.pending_file_diff_expansion = Some(!collapsing);
+            } else if collapsing {
+                self.disclosure.expansion.remove(id);
+                continue;
+            }
+            self.disclosure.expansion.insert(id.clone(), !collapsing);
         }
-        self.disclosure.clamp_after_collapse = collapsing;
+        self.disclosure.clamp_after_collapse = collapsing && clicked_control.is_none();
         self.disclosure.focused = Some((key, ids));
         self.position = Position::Reading(anchor);
         self.cache.clear();
@@ -475,7 +525,7 @@ impl TranscriptView {
 
     pub(super) fn disclosure_footer(&self, width: u16) -> Option<TranscriptFooter> {
         let (key, ids) = self.disclosure.focused.as_ref()?;
-        let toggle = if self.disclosure.is_expanded(ids) || self.is_search_expanded(*key) {
+        let toggle = if self.is_activity_expanded(ids) || self.is_search_expanded(*key) {
             "collapse"
         } else {
             "expand"

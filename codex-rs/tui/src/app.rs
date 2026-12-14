@@ -868,17 +868,13 @@ impl App {
         &mut self,
         tui: &mut tui::Tui,
         app_server: &mut AppServerSession,
-        mut event: TuiEvent,
+        event: TuiEvent,
     ) -> Result<AppRunControl> {
         #[cfg(unix)]
         if let Some(message) = tui.event_broker.take_suspend_timeout_message() {
             self.chat_widget.add_error_message(message.into());
         }
-        if let TuiEvent::Preedit(text) = event {
-            self.cancel_pending_key_chord();
-            self.chat_widget.handle_preedit(text);
-            return Ok(AppRunControl::Continue);
-        }
+        let (mut event, commit) = event.route_commit_as_paste();
         if let TuiEvent::Key(key) = &mut event {
             *key = self.resolve_key_layout(tui, *key);
         }
@@ -968,6 +964,11 @@ impl App {
             return Ok(AppRunControl::Continue);
         }
         self.invalidate_right_click_paste(&event);
+        if let TuiEvent::Preedit(text) = event {
+            self.cancel_pending_key_chord();
+            self.chat_widget.handle_preedit(text);
+            return Ok(AppRunControl::Continue);
+        }
         self.finish_clipboard(tui, &event);
         // Clipboard reads started by the composer already have a validated target.
         let composer_paste = matches!(event, TuiEvent::Draw);
@@ -1328,6 +1329,7 @@ impl App {
             && !composer_paste
             && self.handle_owned_transcript_event(tui, app_server, &event)?
         {
+            self.remember_file_diff_expansion().await;
             return Ok(AppRunControl::Continue);
         }
         // Leave browsing before unhandled editing input reaches shortcuts or offline input.
@@ -1510,7 +1512,7 @@ impl App {
                         && !self
                             .chat_widget
                             .active_view_accepts_input_when_disconnected();
-                    self.chat_widget.handle_paste(pasted);
+                    self.chat_widget.handle_terminal_paste(pasted, commit);
                     if restrict_disconnected_input {
                         self.chat_widget.handle_restricted_key(
                             KeyEvent::new(KeyCode::Null, KeyModifiers::NONE),
@@ -1579,7 +1581,7 @@ impl App {
                 TuiEvent::Mouse(mouse) => {
                     self.start_right_click_paste(tui, mouse, ClipboardPasteContext::Composer);
                 }
-                TuiEvent::FocusLost | TuiEvent::Preedit(_) => {}
+                TuiEvent::FocusLost | TuiEvent::Preedit(_) | TuiEvent::Commit(_) => {}
             }
         }
         if let Some(previous) = dot_draft {

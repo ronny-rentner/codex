@@ -519,7 +519,7 @@ fn activity_focus_keeps_controls_without_passive_hints() {
         hints.push(format!("focused, {width} columns: {}", footer.text));
     }
     view.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE), &cells);
-    assert!(view.disclosure.is_expanded(&["sample-activity".to_owned()]));
+    assert!(view.is_activity_expanded(&["sample-activity".to_owned()]));
     let expanded = render_live(&mut view);
     hints.push(format!("expanded\n{expanded:?}"));
     let footer = view.footer(/*width*/ 80, MotionMode::Reduced).unwrap();

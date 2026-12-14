@@ -193,6 +193,7 @@ impl AppEventSender {
                 && matches!(
                     event,
                     AppEvent::InsertHistoryCell(_)
+                        | AppEvent::FileChangeDeclined { .. }
                         | AppEvent::StartCommitAnimation
                         | AppEvent::StopCommitAnimation
                         | AppEvent::CommitRealtimeTranscriptHistory

@@ -7,10 +7,36 @@
 use super::view_history::HistoryOutput;
 use super::view_history::HistoryPrint;
 use super::*;
-use crossterm::SynchronizedUpdate;
-use std::io::stdout;
 
 const DESKTOP_THREAD_OPENED_MESSAGE: &str = "Opened this session in the Desktop app.";
+
+impl ThreadView {
+    pub(super) fn mark_file_change_declined(
+        &mut self,
+        output: &mut HistoryOutput<'_>,
+        thread_id: Option<ThreadId>,
+        id: &str,
+    ) -> bool {
+        if thread_id != self.chat_widget.thread_id() {
+            return false;
+        }
+        let activity_id = format!("patch:{id}");
+        let replacement = self.transcript_cells.iter().enumerate().rev().find_map(|(index, cell)| {
+            let patch = cell.as_any().downcast_ref::<history_cell::PatchHistoryCell>()?;
+            patch.declined_copy(&activity_id).map(|patch| (index, patch))
+        });
+        let Some((index, replacement)) = replacement else {
+            return false;
+        };
+        let replacement: Arc<dyn HistoryCell> = Arc::new(replacement);
+        self.consolidate_history_range(output, index..index + 1, &replacement);
+        if let Some(Overlay::Transcript(transcript)) = &mut output.overlay {
+            transcript.consolidate_cells(index..index + 1, replacement.clone());
+        }
+        self.transcript_cells[index] = replacement;
+        true
+    }
+}
 
 impl App {
     pub(super) fn show_declined_file_change(
@@ -19,45 +45,15 @@ impl App {
         thread_id: Option<ThreadId>,
         id: &str,
     ) -> Result<()> {
-        if thread_id != self.chat_widget.thread_id() {
-            return Ok(());
-        }
-        stdout().sync_update(|_| -> Result<()> {
-            if self.mark_file_change_declined(tui, id)? {
-                let size = tui.terminal.last_known_screen_size;
-                self.handle_draw_pre_render(tui, size)?;
-                self.render_chat_widget_frame(tui, size)?;
-            }
-            Ok(())
-        })?
-    }
-
-    fn mark_file_change_declined(&mut self, tui: &mut tui::Tui, id: &str) -> Result<bool> {
-        let activity_id = format!("patch:{id}");
-        let replacement = self.transcript_cells.iter().enumerate().rev().find_map(|(index, cell)| {
-            let patch = cell.as_any().downcast_ref::<history_cell::PatchHistoryCell>()?;
-            patch.declined_copy(&activity_id).map(|patch| (index, patch))
+        let changed = self.update_history(tui, |view, output| {
+            view.mark_file_change_declined(output, thread_id, id)
         });
-        let Some((index, replacement)) = replacement else {
-            return Ok(false);
-        };
-        let replacement: Arc<dyn HistoryCell> = Arc::new(replacement);
-        let view = self.thread_views.current_mut();
-        view.native_history
-            .consolidate(&view.transcript_cells[index..index + 1], &replacement);
-        view.transcript_view
-            .replace_range(&view.transcript_cells, index..index + 1, &replacement);
-        if let Some(Overlay::Transcript(transcript)) = &mut self.overlay {
-            transcript.consolidate_cells(index..index + 1, replacement.clone());
-            tui.frame_requester().schedule_frame();
+        if changed && !tui.is_owned_screen() {
+            self.schedule_immediate_resize_reflow(tui);
+            let size = tui.terminal.last_known_screen_size;
+            self.maybe_run_resize_reflow(tui, size)?;
         }
-        self.transcript_cells[index] = replacement;
-        if tui.is_owned_screen() {
-            tui.frame_requester().schedule_frame();
-            return Ok(false);
-        }
-        self.schedule_immediate_resize_reflow(tui);
-        Ok(self.overlay.is_none())
+        Ok(())
     }
 
     pub(super) fn link_viewed_image(&self, cell: &mut dyn HistoryCell, target: &AppServerTarget) {

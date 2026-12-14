@@ -131,6 +131,60 @@ fn mouse(kind: MouseEventKind, column: u16, row: u16) -> MouseEvent {
 }
 
 #[test]
+fn repeated_clicks_keep_details_under_the_pointer() {
+    use crate::transcript_view::tests::cell;
+    use crate::transcript_view::tests::prompt;
+    use crate::transcript_view::tests::text;
+
+    let cells: Vec<Arc<dyn HistoryCell>> = vec![
+        cell("earlier output\n".repeat(20)),
+        prompt("Check the patch"),
+        Arc::new(crate::history_cell::new_patch_apply_failure(
+            "first\nsecond\nthird\n".repeat(20) + "last diagnostic",
+        )),
+        cell("later output"),
+    ];
+    let area = Rect::new(/*x*/ 3, /*y*/ 2, /*width*/ 60, /*height*/ 12);
+    for (scroll, target) in [(0, "Show details"), (-1, "to expand")] {
+        let mut view = TranscriptView {
+            expand_file_diffs: true,
+            ..Default::default()
+        };
+        let mut buf = Buffer::empty(area);
+        view.render(area, &mut buf, &cells);
+        if scroll != 0 {
+            view.scroll(&cells, scroll);
+            view.render(area, &mut buf, &cells);
+        }
+        let before = text(&buf);
+        let (row, line) = before
+            .lines()
+            .enumerate()
+            .find(|(_, line)| line.contains(target))
+            .expect("visible details control");
+        let x = area.x + line.split_once(target).unwrap().0.chars().count() as u16;
+        let y = area.y + row as u16;
+        for expanded in [true, false, true, false] {
+            view.handle_mouse(mouse(MouseEventKind::Down(MouseButton::Left), x, y), &cells);
+            view.handle_mouse(mouse(MouseEventKind::Up(MouseButton::Left), x, y), &cells);
+            view.render(area, &mut buf, &cells);
+            let screen = text(&buf);
+            if expanded {
+                assert!(screen.lines().nth(row).unwrap().contains("Hide details"), "{screen}");
+                assert!(
+                    screen.lines().nth(row - 1).unwrap().contains("last diagnostic"),
+                    "{screen}"
+                );
+            } else {
+                assert_eq!(screen, before);
+            }
+            assert!(view.disclosure_hover_area((x, y).into()).is_some());
+            assert_eq!(view.pending_file_diff_expansion, None);
+        }
+    }
+}
+
+#[test]
 fn hover_links_match_wrapped_click_targets_and_refresh_after_scrolling() {
     let (mut view, cells) = transcript(
         "before [wide 界 wrapped label](https://example.com) after\n\nplain\n\nmore\n\nlast",

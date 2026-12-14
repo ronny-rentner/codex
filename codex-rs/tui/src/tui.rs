@@ -679,18 +679,13 @@ fn set_panic_hook() {
 }
 
 #[derive(Clone, Debug)]
-pub enum PreeditEvent {
-    Update(String),
-    Replace(String),
-}
-
-#[derive(Clone, Debug)]
 pub enum TuiEvent {
     /// A terminal key event after focus, paste, and protocol bookkeeping has been handled.
     Key(KeyEvent),
     /// A bracketed paste payload normalized by the app layer before it reaches the composer.
     Paste(String),
-    Preedit(PreeditEvent),
+    Preedit(String),
+    Commit(String),
     /// A terminal mouse event for pointer interactions.
     Mouse(MouseEvent),
     /// A terminal size notification and its reported dimensions.
@@ -709,6 +704,15 @@ pub enum TuiEvent {
     FocusGained,
     /// A terminal focus notification indicating that the terminal or tab became inactive.
     FocusLost,
+}
+
+impl TuiEvent {
+    pub(crate) fn route_commit_as_paste(self) -> (Self, bool) {
+        match self {
+            Self::Commit(text) => (Self::Paste(text), true),
+            event => (event, false),
+        }
+    }
 }
 
 /// Controls whether the TUI requests mouse events from the terminal.
@@ -1653,7 +1657,7 @@ impl Tui {
         matcher: &mut crate::keymap::KeyChordMatcher,
     ) -> bool {
         let covered = match event {
-            TuiEvent::Paste(_) | TuiEvent::FocusLost => false,
+            TuiEvent::Paste(_) | TuiEvent::Commit(_) | TuiEvent::FocusLost => false,
             TuiEvent::Mouse(mouse) if mouse.kind != crossterm::event::MouseEventKind::Moved => {
                 matches!(mouse.kind, crossterm::event::MouseEventKind::Down(_))
                     && self.shortcut_hud_contains(*mouse)

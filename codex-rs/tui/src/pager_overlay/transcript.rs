@@ -275,7 +275,7 @@ impl TranscriptOverlay {
                 self.view.primary_selection = tui.primary_selection_available();
                 self.view.handle_mouse(mouse, &self.cells)
             }
-            TuiEvent::Paste(text) => {
+            TuiEvent::Paste(text) | TuiEvent::Commit(text) => {
                 if self.view.is_select_mode() && !self.view.is_search_editing() {
                     return;
                 }

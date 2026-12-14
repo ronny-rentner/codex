@@ -171,6 +171,52 @@ fn assert_decision(
 }
 
 #[tokio::test]
+async fn inline_file_diffs_remember_the_last_choice_across_sessions() -> Result<()> {
+    let (mut app, _rx, _op_rx) = make_test_app_with_channels().await;
+    let mut tui = crate::tui::test_support::make_test_tui()?;
+    let mut app_server = start_config_write_test_app_server(&app).await?;
+    tui.set_owned_screen(/*owned*/ true)?;
+    let size = tui.terminal.size()?;
+    let selected = app.local_settings.codex_home.join("work.config.toml");
+    std::fs::write(&selected, "[tui]\nanimations = false\n")?;
+    app.local_settings.user_config_path = selected.clone();
+    let shortcut = KeyEvent::new(KeyCode::Char('o'), KeyModifiers::CONTROL);
+    let keymap = toml::from_str("[global]\nopen_transcript = 'ctrl-o'\ncopy = 'ctrl-t'")?;
+    app.keymap = crate::keymap::RuntimeKeymap::from_config(&keymap).expect("valid shortcut");
+    app.insert_history_cell(
+        &mut tui,
+        Box::new(crate::history_cell::new_patch_event(
+            expected_changes(),
+            std::path::Path::new("."),
+        )),
+    );
+    app.render_owned_transcript(&mut tui, size)?;
+    assert!(buffer_text(last_rendered_buffer(&tui.terminal)).contains("+ Show details"));
+    for expanded in [true, false] {
+        app.handle_tui_event(&mut tui, &mut app_server, TuiEvent::Key(shortcut)).await?;
+        let reloaded = ConfigBuilder::default()
+            .codex_home(app.local_settings.codex_home.to_path_buf())
+            .loader_overrides(LoaderOverrides {
+                user_config_path: Some(selected.clone()),
+                ignore_project_config: true,
+                ..LoaderOverrides::without_managed_config_for_tests()
+            })
+            .build()
+            .await?;
+        app.local_settings = crate::test_support::client_settings(&reloaded);
+        assert_eq!(app.local_settings.tui.expand_file_diffs, expanded);
+        assert!(!app.local_settings.tui.animations);
+        app.transcript_view = Default::default();
+        app.render_owned_transcript(&mut tui, size)?;
+        let screen = buffer_text(last_rendered_buffer(&tui.terminal));
+        assert_eq!(screen.contains("+delta"), expanded, "{screen}");
+        assert_eq!(screen.contains("+ Show details"), !expanded, "{screen}");
+        assert!(!app.transcript_view.is_detailed());
+    }
+    Ok(())
+}
+
+#[tokio::test]
 async fn active_patch_approval_pager_preserves_changes_and_accepts_once() -> Result<()> {
     let (mut app, mut rx, _op_rx) = make_test_app_with_channels().await;
     let thread_id = ThreadId::new();
@@ -226,6 +272,8 @@ async fn active_patch_approval_pager_preserves_changes_and_accepts_once() -> Res
     }
     app.render_owned_transcript(&mut tui, size)?;
     let expanded = buffer_text(last_rendered_buffer(&tui.terminal));
+    assert!(expanded.lines().nth(row).unwrap().contains("Hide details"));
+    assert!(app.local_settings.tui.expand_file_diffs);
     insta::with_settings!({snapshot_path => "../../snapshots"}, {
         insta::assert_snapshot!("patch_approval_expanded_inline", normalize_snapshot_paths(expanded));
     });
@@ -233,6 +281,7 @@ async fn active_patch_approval_pager_preserves_changes_and_accepts_once() -> Res
     app.handle_tui_event(&mut tui, &mut app_server, TuiEvent::Key(transcript_key)).await?;
     app.render_owned_transcript(&mut tui, size)?;
     assert!(!buffer_text(last_rendered_buffer(&tui.terminal)).contains("+delta"));
+    assert!(!app.local_settings.tui.expand_file_diffs);
     app.handle_tui_event(&mut tui, &mut app_server, TuiEvent::Key(transcript_key)).await?;
     app.render_owned_transcript(&mut tui, size)?;
     assert!(buffer_text(last_rendered_buffer(&tui.terminal)).contains("+delta"));

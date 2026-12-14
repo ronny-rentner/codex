@@ -199,10 +199,10 @@ impl TranscriptView {
     ) -> CellPresentation {
         let ids = cell.activity_ids();
         let disclosure = !self.detailed && mode == HistoryRenderMode::Rich && !ids.is_empty();
-        let manually_expanded = self.disclosure.is_expanded(&ids);
+        let manually_expanded = self.is_activity_expanded(&ids);
         let reveal_image = ids.is_empty() || manually_expanded || self.detailed;
         if manually_expanded {
-            self.disclosure.expanded.extend(ids);
+            self.disclosure.expand_group(&ids);
         }
         CellPresentation {
             bidi_layout: self.bidi_layout,
@@ -349,7 +349,7 @@ impl TranscriptView {
         let mut turn_header = None;
         if !full_content && let Some(row) = self.turn_row(cells, index) {
             let ids = row.ids();
-            presentation.expanded = self.disclosure.is_expanded(ids);
+            presentation.expanded = self.is_activity_expanded(ids);
             presentation.summarized = true;
             match &row {
                 turn_details::TurnRow::Prompt { label, .. } => {
@@ -358,7 +358,7 @@ impl TranscriptView {
                 }
                 turn_details::TurnRow::Tools(_) => {
                     if presentation.expanded {
-                        self.disclosure.expanded.extend(ids.iter().cloned());
+                        self.disclosure.expand_group(ids);
                     }
                     return Some(self.cache.get(cell, width, presentation, || {
                         row.layout(width, presentation.expanded, Vec::new())

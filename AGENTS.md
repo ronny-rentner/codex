@@ -1,3 +1,8 @@
+# STOP: REQUIRED READING BEFORE STARTING WORK
+
+> [!CAUTION]
+> **At the start of every session, read this file, [the fork README](README-fork.md), [the build and test cache warning](personal/test-build-cache-trap.md) and [the merge workflow](personal/merge-workflow.md) before beginning work.**
+
 # STOP: MERGE WORKFLOW WARNING
 
 > [!CAUTION]
@@ -18,18 +23,8 @@
 # STOP: BUILD/TEST CACHE WARNING
 
 > [!CAUTION]
+> **Do not assume that selecting fewer packages preserves or reuses the existing cache. Unnecessary recompilation can cost hours.**
+>
 > **Read [the repeated package-selection cache trap](personal/test-build-cache-trap.md) before proposing or running Cargo builds or tests. THIS MISTAKE MUST NOT BE REPEATED.**
 >
 > **Selecting fewer packages changes shared dependency features. The same profile and linker do not establish cache reuse. Do not treat the proposed remedies as verified.**
-
-# Local application build
-
-Run from the repository root:
-
-```sh
-just --justfile personal/justfile build-linux --locked
-```
-
-Use the existing recipe in `personal/justfile`; it selects the `dev-small` profile, LLD, and `background.slice`.
-
-For the first build after an upstream update, follow [the post-merge build preparation](personal/merge-workflow.md#requested-local-build-after-an-upstream-update). Keep the normal build command unchanged.

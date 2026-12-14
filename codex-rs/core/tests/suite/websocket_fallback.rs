@@ -89,18 +89,18 @@ async fn websocket_fallback_switches_to_http_on_upgrade_required_connect() -> Re
             text_elements: Vec::new(),
         }]))
         .await?;
-    let mut websocket_enabled = None;
+    let mut transports = Vec::new();
     loop {
         let event = timeout(Duration::from_secs(10), test.codex.next_event())
             .await??
             .msg;
         match event {
-            EventMsg::ModelTransport(event) => websocket_enabled = Some(event.websocket_enabled),
+            EventMsg::ModelTransport(event) => transports.push(event.websocket_enabled),
             EventMsg::TurnComplete(_) => break,
             _ => {}
         }
     }
-    assert_eq!(websocket_enabled, Some(false));
+    assert_eq!(transports, vec![false]);
 
     let requests = server.received_requests().await.unwrap_or_default();
     let websocket_attempts = requests

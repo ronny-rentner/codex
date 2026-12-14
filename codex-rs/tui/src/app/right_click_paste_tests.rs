@@ -70,6 +70,36 @@ fn policy_preserves_explicit_modes_and_terminal_ownership() {
     );
 }
 
+fn pending_primary_paste() -> PendingPaste {
+    PendingPaste {
+        target: (
+            None,
+            crate::bottom_pane::ClipboardPasteTarget::Draft(
+                String::new(),
+                crate::bottom_pane::TextArea::new().edit_target(),
+            ),
+        ),
+        source: PasteSource::Primary,
+        shortcut: None,
+        image_error: None,
+        request: Arc::new(()),
+    }
+}
+
+#[tokio::test]
+async fn preedit_invalidates_pending_primary_paste() -> color_eyre::Result<()> {
+    let mut app = crate::app::test_support::make_test_app().await;
+    let mut tui = crate::tui::test_support::make_test_tui()?;
+    let mut server = crate::start_embedded_app_server_for_picker(&app.config).await?;
+    app.pending_right_click_paste = Some(pending_primary_paste());
+    app.handle_tui_event(&mut tui, &mut server, TuiEvent::Preedit("hello".into()))
+        .await?;
+    assert!(app.pending_right_click_paste.is_none());
+    assert_eq!(app.chat_widget.composer_draft_snapshot().preedit, "hello");
+    server.shutdown().await?;
+    Ok(())
+}
+
 #[tokio::test]
 async fn pending_primary_paste_survives_release_but_not_other_input() {
     let mut app = crate::app::test_support::make_test_app().await;
@@ -81,19 +111,7 @@ async fn pending_primary_paste_survives_release_but_not_other_input() {
         (MouseEventKind::Up(MouseButton::Right), false),
         (MouseEventKind::ScrollDown, false),
     ] {
-        app.pending_right_click_paste = Some(PendingPaste {
-            target: (
-                None,
-                crate::bottom_pane::ClipboardPasteTarget::Draft(
-                    String::new(),
-                    crate::bottom_pane::TextArea::new().edit_target(),
-                ),
-            ),
-            source: PasteSource::Primary,
-            shortcut: None,
-            image_error: None,
-            request: Arc::new(()),
-        });
+        app.pending_right_click_paste = Some(pending_primary_paste());
         app.invalidate_right_click_paste(&TuiEvent::Mouse(MouseEvent {
             kind,
             column: 0,
