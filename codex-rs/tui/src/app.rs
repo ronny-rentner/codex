@@ -1328,7 +1328,6 @@ impl App {
             && !composer_paste
             && self.handle_owned_transcript_event(tui, app_server, &event)?
         {
-            self.remember_file_diff_choice();
             return Ok(AppRunControl::Continue);
         }
         // Leave browsing before unhandled editing input reaches shortcuts or offline input.

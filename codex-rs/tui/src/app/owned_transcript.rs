@@ -182,7 +182,6 @@ impl ThreadView {
         let transcript_width = chat_widget.history_wrap_width(width);
         let view = &mut self.transcript_view;
         view.show_follow_control = settings.tui.show_follow_control;
-        view.expand_file_diffs = settings.expand_file_diffs;
         view.mouse_scroll_speed = settings.tui.mouse_scroll_speed.unwrap_or(1.0);
         view.copy_on_select = settings.copy_on_select();
         view.copy_on_select_clear_selection = settings.tui.copy_on_select_clear_selection;
@@ -1344,14 +1343,6 @@ impl App {
         self.draw_pet_images(tui, size, rendered_area)
     }
 
-    pub(super) fn remember_file_diff_choice(&mut self) {
-        if let Some(expanded) = self.transcript_view.file_diff_choice.take()
-            && let Err(err) = self.local_settings.remember_file_diff_expansion(expanded)
-        {
-            self.chat_widget.add_error_message(format!("Could not save file diff preference: {err}"));
-        }
-    }
-
     /// Keep modal input ownership while allowing selection, copying, and disclosure in the visible transcript.
     pub(super) fn handle_owned_transcript_event(
         &mut self,
@@ -1613,16 +1604,6 @@ impl App {
             _ => None,
         }
         .filter(|_| self.active_keymap_contexts().allows_chat_scroll());
-        if matches!(event, TuiEvent::Key(key) if self.keymap.app.open_transcript.is_pressed(*key))
-            && !has_modal
-            && !self.backtrack.overlay_preview_active
-        {
-            let view = self.thread_views.current_mut();
-            if view.transcript_view.toggle_visible_patch(&view.transcript_cells) {
-                tui.frame_requester().schedule_frame();
-                return Ok(true);
-            }
-        }
         let empty_enter_returns_to_latest = matches!(
             event,
             TuiEvent::Key(KeyEvent {

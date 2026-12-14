@@ -16,7 +16,6 @@ use ratatui::style::Style;
 use super::*;
 
 pub(super) struct Disclosure {
-    pub(super) seen_patches: HashSet<String>,
     pub(super) expanded: HashSet<String>,
     pub(super) focused: Option<(EntryKey, Vec<String>)>,
     pub(super) resume_after_approval: Option<(ThreadId, String)>,
@@ -30,7 +29,6 @@ pub(super) struct Disclosure {
 impl Default for Disclosure {
     fn default() -> Self {
         Self {
-            seen_patches: HashSet::new(),
             expanded: HashSet::new(),
             focused: None,
             resume_after_approval: None,
@@ -49,23 +47,6 @@ impl Disclosure {
 }
 
 impl TranscriptView {
-    pub(crate) fn toggle_visible_patch(&mut self, cells: &[Arc<dyn HistoryCell>]) -> bool {
-        if self.detailed || self.mode != HistoryRenderMode::Rich || self.is_select_mode() || self.is_search_editing() {
-            return false;
-        }
-        let ids = self.disclosure.focused.as_ref().map(|(_, ids)| ids.as_slice()).or_else(|| {
-            self.visible.iter().rev().find(|row| !row.activity_ids.is_empty()).map(|row| row.activity_ids.as_ref())
-        });
-        let Some(index) = ids.and_then(|ids| self.canonical_activity_index(cells, ids)) else {
-            return false;
-        };
-        if !cells.get(index).is_some_and(|cell| cell.as_any().is::<crate::history_cell::PatchHistoryCell>()) {
-            return false;
-        }
-        self.toggle_activity(cells, index);
-        true
-    }
-
     pub(crate) fn sync_patch_approval(&mut self, current: Option<(ThreadId, &str)>) {
         if let Some((thread_id, id)) = &self.disclosure.resume_after_approval
             && current != Some((*thread_id, id.as_str()))
@@ -476,10 +457,6 @@ impl TranscriptView {
                 row_bias: 0,
             });
         let collapsing = matched || self.disclosure.is_expanded(&ids);
-        if cells.get(index).is_some_and(|cell| cell.as_any().is::<crate::history_cell::PatchHistoryCell>()) {
-            self.disclosure.seen_patches.extend(ids.iter().cloned());
-            self.file_diff_choice = Some(!collapsing);
-        }
         if collapsing {
             self.disclosure.expanded.retain(|id| !ids.contains(id));
         } else {
