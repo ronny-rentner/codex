@@ -59,6 +59,7 @@ async fn cloud_shell_command_reports_error_and_allows_next_prompt() -> Result<()
 #[tokio::test]
 async fn unavailable_thread_routes_local_and_recovery_commands() -> Result<()> {
     let (mut app, mut events, mut ops) = make_test_app_with_channels().await;
+    app.chat_widget.enable_agents_navigation();
     let id = ThreadId::new();
     app.bind_thread_view(Some(id));
     app.primary_thread_id = Some(id);

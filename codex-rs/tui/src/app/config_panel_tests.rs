@@ -238,9 +238,9 @@ async fn usage_notice_modes_save_and_change_placement() -> Result<()> {
     use codex_config::types::UsageNoticeMode;
 
     let mut app = Box::pin(make_test_app()).await;
-    let mut tui = crate::tui::test_support::make_test_tui()?;
-    tui.set_owned_screen(/*owned*/ true)?;
     let size = Size::new(/*width*/ 160, /*height*/ 16);
+    let mut tui = crate::tui::test_support::make_test_tui_with_size(size)?;
+    tui.set_owned_screen(/*owned*/ true)?;
     app.insert_history_cell(
         &mut tui,
         Box::new(history_cell::new_warning_event("Sample warning".into())),

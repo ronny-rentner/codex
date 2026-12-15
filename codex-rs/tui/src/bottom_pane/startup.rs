@@ -115,9 +115,11 @@ impl BottomPane {
     /// Preserve startup-local history and the newest protected-prompt activity timestamp.
     pub(crate) fn restore_startup_composer_state(
         &mut self,
+        preedit: String,
         last_composer_activity_at: Option<Instant>,
         startup_local_history: Vec<HistoryEntry>,
     ) {
+        self.composer.handle_preedit(preedit);
         self.composer
             .restore_startup_local_history(startup_local_history);
         if let Some(last_composer_activity_at) = last_composer_activity_at {

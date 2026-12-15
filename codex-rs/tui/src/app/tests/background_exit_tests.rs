@@ -149,6 +149,7 @@ async fn external_writer_view_preserves_draft_from_keys_and_paste() -> Result<()
 async fn external_writer_view_opens_agents_with_left() -> Result<()> {
     for offline in [false, true] {
         let (mut app, _, _) = make_test_app_with_channels().await;
+        app.chat_widget.enable_agents_navigation();
         app.app_server_target = AppServerTarget::Remote {
             endpoint: crate::resolve_remote_addr("ws://127.0.0.1:4500")?,
         };

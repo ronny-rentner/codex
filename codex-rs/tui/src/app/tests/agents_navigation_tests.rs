@@ -387,6 +387,7 @@ async fn externally_archived_thread_keeps_advertised_agents_navigation() -> Resu
 async fn provider_error_opens_command_center_with_left() -> Result<()> {
     for offline in [false, true] {
         let (mut app, _, _) = make_test_app_with_channels().await;
+        app.chat_widget.enable_agents_navigation();
         app.chat_widget.insert_str("Retained draft");
         app.chat_widget.show_provider_error(
             codex_app_server_protocol::ModelProviderError::ModelProviderNotConfigured {

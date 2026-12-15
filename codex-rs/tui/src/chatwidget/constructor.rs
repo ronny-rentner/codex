@@ -65,10 +65,14 @@ impl ChatWidget {
     }
     pub(crate) fn new_with_app_event(common: ChatWidgetInit) -> Self {
         let mut widget = Self::new_with_op_target(common, CodexOpTarget::AppEvent);
-        if widget.config.features.enabled(Feature::CommandCenter) {
-            widget.bottom_pane.enable_agents_navigation();
-        }
+        widget.enable_agents_navigation();
         widget
+    }
+
+    pub(crate) fn enable_agents_navigation(&mut self) {
+        if self.config.features.enabled(Feature::CommandCenter) {
+            self.bottom_pane.enable_agents_navigation();
+        }
     }
 
     pub(super) fn new_with_op_target(

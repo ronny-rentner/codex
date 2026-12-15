@@ -17,6 +17,12 @@ Press **F5** again to minimize the dialog and keep typing. A minimized dialog st
 
 Remap **F5** in `/keymap` or with `tui.keymap.global.open_approvals`. **F2** opens warnings separately.
 
+## Inline file diffs
+
+In the fullscreen transcript, click **Show details** or **Hide details** on a file diff. The control stays in place as the diff expands above it. The transcript shortcut (**Ctrl+T** by default, configurable in `/keymap`) also works while an edit awaits approval.
+
+Codex saves your last choice in `tui.expand_file_diffs` in the active configuration file. New diffs start collapsed by default. Expanding a diff leaves command output unchanged.
+
 ## Appearance
 
 In `/config` → **Appearance**, changes to **Back to bottom** and **Usage-limit notice** take effect immediately.
@@ -39,4 +45,4 @@ Open `/statusline` and select `transport` to display the model connection type. 
 | `config.toml` key | Behavior |
 | --- | --- |
 | `features.command_center` | `true` by default. Set it to `false` to disable the agents overview and its shortcuts. |
-| `features.code_mode` and `features.code_mode_only` | Set both to `false` to use tools directly even when the model specifies Code Mode. |
+| `features.code_mode` and `features.code_mode_only` | Codex follows the model’s default unless you or your administrator set either flag. `code_mode = true` enables Code Mode when available. `code_mode_only = true` requires it and takes precedence. Set both to `false` for direct tool use. |

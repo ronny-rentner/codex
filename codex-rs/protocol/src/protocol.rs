@@ -1572,9 +1572,6 @@ pub enum EventMsg {
     /// Model routing changed from the requested model to a different model.
     ModelReroute(ModelRerouteEvent),
 
-    /// Transport selected for this session's model requests.
-    ModelTransport(ModelTransportEvent),
-
     /// Backend recommends additional account verification for this turn.
     ModelVerification(ModelVerificationEvent),
 
@@ -1785,6 +1782,9 @@ pub enum EventMsg {
 
     /// Path-based v2 sub-agent activity.
     SubAgentActivity(SubAgentActivityEvent),
+
+    /// Transport selected for this session's model requests.
+    ModelTransport(ModelTransportEvent),
 }
 
 impl EventMsg {

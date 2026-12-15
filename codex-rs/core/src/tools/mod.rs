@@ -78,10 +78,18 @@ pub(crate) fn flat_tool_name(tool_name: &ToolName) -> Cow<'_, str> {
     }
 }
 
-pub(crate) fn requested_tool_mode(turn_context: &TurnContext, _model_info: &ModelInfo) -> ToolMode {
-    if turn_context.config.features.enabled(Feature::CodeModeOnly) {
+pub(crate) fn requested_tool_mode(turn_context: &TurnContext, model_info: &ModelInfo) -> ToolMode {
+    let features = &turn_context.config.features;
+    if let Some(mode) = model_info.tool_mode
+        && !features.code_mode_configured
+        && features.required_value(Feature::CodeMode).is_none()
+        && features.required_value(Feature::CodeModeOnly).is_none()
+    {
+        return mode;
+    }
+    if features.enabled(Feature::CodeModeOnly) {
         ToolMode::CodeModeOnly
-    } else if turn_context.config.features.enabled(Feature::CodeMode) {
+    } else if features.enabled(Feature::CodeMode) {
         ToolMode::CodeMode
     } else {
         ToolMode::Direct

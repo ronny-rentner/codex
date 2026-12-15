@@ -1,6 +1,7 @@
 //! Isolated installed-CLI fixtures and PID cleanup for Unix daemon integration tests.
 //! Every test owns its home and CLI selection; only immutable executable contents are shared.
 
+use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::process::Child;
 use std::process::Command;
@@ -20,9 +21,18 @@ pub(super) struct TestDaemon {
     pub(super) unmanaged: Option<Child>,
 }
 
+pub(super) fn temp_home(prefix: &str) -> std::io::Result<TempDir> {
+    // Keep the installed fixture on the CLI's filesystem so it can share the executable.
+    let root = option_env!("CARGO_TARGET_TMPDIR").map_or_else(std::env::temp_dir, PathBuf::from);
+    tempfile::Builder::new()
+        .prefix(prefix)
+        .permissions(std::fs::Permissions::from_mode(0o700))
+        .tempdir_in(root)
+}
+
 impl TestDaemon {
     pub(super) fn new() -> Result<Self> {
-        let home = tempfile::Builder::new().tempdir_in("/tmp")?;
+        let home = temp_home("daemon-")?;
         let codex = codex_utils_cargo_bin::cargo_bin("codex")?;
         let codex_source = std::fs::canonicalize(&codex)?;
         let target = if cfg!(target_os = "macos") {

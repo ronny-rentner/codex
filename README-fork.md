@@ -6,6 +6,7 @@ This fork follows upstream stable releases of [OpenAI Codex](https://github.com/
 
 - Fix approval dialogs interrupting prompt entry. Approval dialogs can now stay pending until the input field is empty or you explicitly open them with **F5**.
 - Fix the transcript shortcut so you can inspect the full diff while an edit awaits approval.
+- Remember whether to expand [inline file diffs](docs/config-fork.md#inline-file-diffs) across sessions, independently of command output.
 - Fix a bug that showed declined edits as applied in the transcript.
 - Add multiline preedit support to the prompt editor. This requires a terminal that supports preedit forwarding.
 - Fix a Unix input bug that left buffered text waiting for another keystroke.
@@ -16,7 +17,7 @@ This fork follows upstream stable releases of [OpenAI Codex](https://github.com/
 - Add an optional status line indicator showing whether Codex uses WebSocket or HTTP.
 - Distinguish retry rounds from WebSocket connection attempts and failures in error messages.
 - Add an option to disable the agent command center and its shortcuts.
-- Fix a bug that forced Code Mode even when the user explicitly disabled it.
+- Fix a bug that forced Code Mode even when the user explicitly disabled it. Explicit settings for Code Mode and Code Mode Only take precedence over the model’s default.
 
 ## Build and run on Linux
 
@@ -34,7 +35,14 @@ The [standard installers](README.md#installing-and-running-codex-cli) install Op
 > [!CAUTION]
 > **Selecting fewer packages can trigger hours of recompilation.** Read the [cache warning](personal/test-build-cache-trap.md) before building or testing. The same profile and linker do not guarantee cache reuse.
 
-Run the build from the repository root.
+Finish any merge or rebase first. Run the following commands from the repository root.
+
+A build request authorizes regenerating outdated schemas needed for that build. Codex embeds app-server schemas in the executable, so update them **before compiling**. Run only the command for the affected schemas. Both commands select a single Cargo package and can trigger recompilation.
+
+- Stable schemas, including internal schemas — `just write-app-server-schema`
+- Experimental schemas — `just write-app-server-schema --experimental`
+
+Build Codex with the dependency versions recorded in `Cargo.lock`.
 
 ```sh
 just --justfile personal/justfile build-linux --locked

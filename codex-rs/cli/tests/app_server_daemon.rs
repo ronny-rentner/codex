@@ -66,7 +66,11 @@ fn managed_daemon_restarts_from_deleted_working_directory() -> Result<()> {
         .path()
         .join("app-server-daemon/app-server-updater.sock");
     let deadline = Instant::now() + Duration::from_secs(30);
-    while std::os::unix::net::UnixStream::connect(&updater_socket).is_err() {
+    while updater_socket
+        .canonicalize()
+        .and_then(std::os::unix::net::UnixStream::connect)
+        .is_err()
+    {
         ensure!(
             Instant::now() < deadline,
             "replacement updater did not become ready"
@@ -79,9 +83,7 @@ fn managed_daemon_restarts_from_deleted_working_directory() -> Result<()> {
 #[test]
 fn bootstrap_updater_is_ready_in_deep_codex_home() -> Result<()> {
     let mut daemon = TestDaemon::new()?;
-    let deep_home = tempfile::Builder::new()
-        .prefix(&"deep-codex-home-".repeat(8))
-        .tempdir_in("/tmp")?;
+    let deep_home = support::temp_home(&"deep-codex-home-".repeat(8))?;
     for name in ["packages", "app-server-daemon"] {
         std::fs::rename(daemon.home.path().join(name), deep_home.path().join(name))?;
     }

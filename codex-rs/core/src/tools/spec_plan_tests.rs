@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use codex_features::Feature;
+use codex_features::FeaturesToml;
 use codex_login::AuthManager;
 use codex_login::CodexAuth;
 use codex_mcp::ToolInfo;
@@ -3255,6 +3256,37 @@ async fn multi_agent_v2_can_disable_wait_agent() {
     plan.assert_visible_lacks(&["clock"]);
     plan.assert_registered_lacks(&["collaboration.wait_agent", "clock.sleep"]);
     assert!(plan.can_manage_children);
+}
+
+#[tokio::test]
+async fn explicit_code_mode_settings_override_model_tool_mode() {
+    use ToolMode::CodeMode;
+    use ToolMode::CodeModeOnly;
+    use ToolMode::Direct;
+
+    for (settings, model, expected) in [
+        ("", CodeMode, CodeMode),
+        ("code_mode = {}", CodeModeOnly, CodeModeOnly),
+        ("code_mode = false", CodeMode, Direct),
+        ("code_mode.enabled = true", Direct, CodeMode),
+        ("code_mode_only = true", Direct, CodeModeOnly),
+        ("code_mode_only = false", CodeModeOnly, Direct),
+        ("code_mode = true\ncode_mode_only = false", Direct, CodeMode),
+    ] {
+        let configured: FeaturesToml = toml::from_str(settings).unwrap();
+        let plan = probe(|turn| {
+            update_config(turn, |config| {
+                let mut features = config.features.get().clone();
+                features.apply_map(&configured.entries());
+                config.features.set(features).unwrap();
+            });
+            update_turn_settings_for_test(turn, |settings| {
+                Arc::make_mut(&mut settings.model_info).tool_mode = Some(model);
+            });
+        })
+        .await;
+        assert_eq!(plan.tool_mode, expected, "{settings}");
+    }
 }
 
 #[tokio::test]

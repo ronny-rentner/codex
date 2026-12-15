@@ -548,7 +548,7 @@ async fn mailbox_preemption_preserves_mail_on_content_filter_retry() -> anyhow::
         assert!(!matches!(event, EventMsg::Error(_)), "{event:?}");
         if let EventMsg::StreamError(error) = event {
             assert_eq!(error.additional_details.as_deref(), Some(
-                "stream disconnected before completion: Incomplete response returned, reason: content_filter"
+                "WebSocket connections this session: 1 attempted, 0 failed\nstream disconnected before completion: Incomplete response returned, reason: content_filter"
             ));
         }
         if matches!(event, EventMsg::PlanUpdate(_)) {

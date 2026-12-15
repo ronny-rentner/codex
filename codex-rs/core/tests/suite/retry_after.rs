@@ -2085,8 +2085,15 @@ async fn websocket_reports_first_long_retry(
     else {
         unreachable!()
     };
-    assert_eq!(error.message, "Reconnecting... 1/5");
+    assert_eq!(error.message, "Reconnecting... (retry round 1/5)");
     assert_eq!(error.codex_error_info, Some(expected));
+    assert_eq!(
+        error
+            .additional_details
+            .as_deref()
+            .and_then(|details| details.lines().next()),
+        Some("WebSocket connections this session: 1 attempted, 0 failed")
+    );
 
     test.codex.submit(Op::Interrupt).await?;
     wait_for_event(&test.codex, |ev| matches!(ev, EventMsg::TurnAborted(_))).await;

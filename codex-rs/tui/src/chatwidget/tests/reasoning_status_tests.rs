@@ -50,6 +50,9 @@ async fn finishes_the_visible_heading_when_the_next_heading_arrives_before_a_dra
         &["ing files\nReading files", " again", "\nRunning tests"],
     ] {
         let (mut chat, _rx, _ops) = make_chatwidget_manual(/*model_override*/ None).await;
+        chat.local_settings.tui.effects.shimmer = true;
+        chat.bottom_pane
+            .set_motion_preferences(&chat.local_settings.tui);
         chat.on_task_started();
         handle_agent_reasoning_started(&mut chat, "first");
         delta(&mut chat, "first", "Starting");
@@ -79,6 +82,9 @@ async fn finishes_the_visible_heading_when_the_next_heading_arrives_before_a_dra
 #[tokio::test]
 async fn a_split_bold_opener_waits_for_the_heading_text() {
     let (mut chat, _rx, _ops) = make_chatwidget_manual(/*model_override*/ None).await;
+    chat.local_settings.tui.effects.shimmer = true;
+    chat.bottom_pane
+        .set_motion_preferences(&chat.local_settings.tui);
     chat.on_task_started();
     handle_agent_reasoning_started(&mut chat, "first");
     let start = Instant::now();

@@ -34,6 +34,7 @@ fn hook_status_reflows_at_the_prepared_frame() {
                 FrameRequester::test_dummy(),
                 /*animations_enabled*/ true,
                 codex_config::types::TuiEffects {
+                    shimmer: true,
                     progress: false,
                     ..Default::default()
                 },

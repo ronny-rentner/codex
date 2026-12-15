@@ -180,24 +180,20 @@ pub(crate) async fn handle_response_stream_error(
             retry_count == 1 && sess.services.model_client.responses_websocket_enabled();
         let long_first_wait =
             first_websocket_retry && should_report_first_websocket_retry(&err, delay);
+        let message = format!("Reconnecting... (retry round {retry_count}/{max_retries})");
         if long_first_wait && matches!(err.details(), CodexErrorDetails::ServerOverloaded) {
             // The normal disconnect notice retains HTTP 429, but loses typed overloads.
             sess.send_event(
                 turn_context,
                 EventMsg::StreamError(StreamErrorEvent {
-                    message: format!("Reconnecting... {retry_count}/{max_retries}"),
+                    message,
                     codex_error_info: Some(err.to_codex_protocol_error()),
-                    additional_details: Some(err.to_string()),
+                    additional_details: Some(sess.stream_error_details(&err)),
                 }),
             )
             .await;
         } else if !first_websocket_retry || long_first_wait || cfg!(debug_assertions) {
-            sess.notify_stream_error(
-                turn_context,
-                format!("Reconnecting... (retry round {retry_count}/{max_retries})"),
-                err,
-            )
-            .await;
+            sess.notify_stream_error(turn_context, message, err).await;
         }
         // Use one clock sample so local backoff telemetry retains the selected delay.
         let now = Instant::now();

@@ -194,6 +194,7 @@ fn unavailable_thread_dispatches_recovery_and_local_commands() {
         SlashCommand::Raw,
     ] {
         let (mut composer, _) = new_test_composer();
+        composer.command_center_enabled = true;
         composer.blocks_direct_input = true;
         let text = format!("/{}", command.command());
         if command == SlashCommand::Status {

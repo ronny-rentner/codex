@@ -246,7 +246,7 @@ async fn approval_preset_is_scoped_to_the_initial_thread() -> Result<()> {
         terminal.write_input(b"\x1b")?;
         terminal.wait_for_screen("· Approve for me")?;
         terminal.write_input(b"\x1b[200~/new\x1b[201~\r")?;
-        terminal.wait_for_screen("Read Only · never")?;
+        terminal.wait_for_screen("Sandbox RO · never")?;
         drop(terminal);
         daemon.kill().await?;
     }

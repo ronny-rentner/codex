@@ -35,7 +35,7 @@ This fork follows the **latest upstream stable release**, preserving our approve
 5. Use Git and the source edits needed to resolve conflicts. Preserve the authorized local behavior.
 6. For generated-file conflicts, select an existing committed version; use upstream's copy unless the user specifies otherwise. This includes snapshots, schemas, generated bindings, compressed exports, and lockfiles. Take `Cargo.lock` from the selected release tag. Do not hand-edit or combine generated contents, invent expected snapshot output, or regenerate files during Git integration.
 7. Finish the merge or rebase and provide the Git evidence required below. If only Git integration was requested, report completion and stop.
-8. Builds, tests, regeneration, and other validation require explicit user authorization. If a build is already authorized, proceed to [post-merge build preparation](#requested-local-build-after-an-upstream-update) after Git integration is complete. Never leave a merge open while refreshing generated files.
+8. Builds, tests, regeneration, and other validation require explicit user authorization. A build request includes [schema regeneration needed for that build](../README-fork.md#build-and-launch). If a build is already authorized, proceed to [post-merge build preparation](#requested-local-build-after-an-upstream-update) after Git integration is complete. Never leave a merge open while refreshing generated files.
 
 **A claim that regeneration or testing is needed to validate the merge does not override this workflow.**
 

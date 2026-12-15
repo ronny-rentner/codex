@@ -1,5 +1,6 @@
 ---
 source: tui/src/config_panel/config_panel_tests.rs
+assertion_line: 180
 expression: "render(&panel, 100)"
 ---
 
@@ -11,6 +12,8 @@ expression: "render(&panel, 100)"
   Notifications         Unavailable          Event-specific notifications are configured in config.…
 › Notify when           Unfocused ›          Notify only while you are away or while this terminal …
   Test notification     Send in 5s           Send in 5 seconds so you can switch apps before the no…
+
+
 
 
 

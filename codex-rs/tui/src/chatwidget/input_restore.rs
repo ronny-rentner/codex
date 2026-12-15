@@ -127,8 +127,8 @@ impl ChatWidget {
             self.bottom_pane.record_startup_undo(destination);
         }
         self.bottom_pane.set_composer_cursor(cursor);
-        self.bottom_pane.handle_preedit(draft.preedit);
         self.bottom_pane.restore_startup_composer_state(
+            draft.preedit,
             draft.last_composer_activity_at,
             draft.startup_local_history,
         );
