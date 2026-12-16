@@ -17,6 +17,7 @@ use ratatui::text::Span;
 #[path = "shimmer.rs"]
 mod shimmer;
 
+pub(crate) use shimmer::elapsed_since_start;
 use shimmer::shimmer_spans;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

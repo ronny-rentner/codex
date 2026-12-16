@@ -892,6 +892,7 @@
             "apiKeySpendLimitExceeded",
             "projectSpendLimitExceeded",
             "organizationSpendLimitExceeded",
+            "gatewaySpendLimitExceeded",
             "rateLimitExceeded",
             "flexUnavailable",
             "serverOverloaded",
@@ -3493,21 +3494,6 @@
         "threadId",
         "turnId",
         "useCases"
-      ],
-      "type": "object"
-    },
-    "ModelTransportNotification": {
-      "properties": {
-        "threadId": {
-          "type": "string"
-        },
-        "usedWebsocket": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "threadId",
-        "usedWebsocket"
       ],
       "type": "object"
     },
@@ -9099,26 +9085,6 @@
         "params"
       ],
       "title": "Model/reroutedNotification",
-      "type": "object"
-    },
-    {
-      "properties": {
-        "method": {
-          "enum": [
-            "model/transport"
-          ],
-          "title": "Model/transportNotificationMethod",
-          "type": "string"
-        },
-        "params": {
-          "$ref": "#/definitions/ModelTransportNotification"
-        }
-      },
-      "required": [
-        "method",
-        "params"
-      ],
-      "title": "Model/transportNotification",
       "type": "object"
     },
     {

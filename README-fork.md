@@ -2,7 +2,7 @@
 
 This fork follows upstream stable releases of [OpenAI Codex](https://github.com/openai/codex) with the following changes on top.
 
-## Changes compared with [upstream `rust-v0.177.4`](https://github.com/openai/codex/tree/rust-v0.177.4)
+## Changes compared with [upstream `rust-v0.178.0`](https://github.com/openai/codex/tree/rust-v0.178.0)
 
 - Fix approval dialogs interrupting prompt entry. Approval dialogs can now stay pending until the input field is empty or you explicitly open them with **F5**.
 - Fix the transcript shortcut so you can inspect the full diff while an edit awaits approval.
