@@ -369,7 +369,12 @@ impl ChatWidget {
                             ..Default::default()
                         },
                         SelectionItem {
-                            name: "Yes, delete and return to command center".to_string(),
+                            name: if self.config.features.enabled(Feature::CommandCenter) {
+                                "Yes, delete and return to command center"
+                            } else {
+                                "Yes, delete and quit"
+                            }
+                            .to_string(),
                             description: Some("Permanently delete this session now".to_string()),
                             actions: vec![Box::new(|tx| {
                                 tx.send(AppEvent::DeleteCurrentThread);

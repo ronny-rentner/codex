@@ -1,4 +1,4 @@
-//! Independent status effects and master-switch precedence.
+//! Status effects and master-switch precedence.
 
 use super::*;
 use crate::app_event::AppEvent;
@@ -77,7 +77,7 @@ fn hook_status_reflows_at_the_prepared_frame() {
 }
 
 #[test]
-fn shimmer_and_progress_are_independent_and_obey_master_switch() {
+fn progress_dot_is_static_without_shimmer_and_hidden_without_animations() {
     with_test_default_colors(
         DefaultColors {
             fg: (240, 240, 240),
@@ -120,7 +120,10 @@ fn shimmer_and_progress_are_independent_and_obey_master_switch() {
                     "animations={animations}, shimmer={shimmer}, progress={progress}\n{header}\n{label:?}"
                 ));
             }
-            insta::assert_snapshot!(snapshots.join("\n\n"));
+            insta::assert_snapshot!(
+                "shimmer_and_progress_are_independent_and_obey_master_switch",
+                snapshots.join("\n\n")
+            );
         },
     );
 }

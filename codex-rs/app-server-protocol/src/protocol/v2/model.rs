@@ -242,7 +242,7 @@ pub struct ModelReroutedNotification {
 #[ts(export_to = "v2/")]
 pub struct ModelTransportNotification {
     pub thread_id: String,
-    pub websocket_enabled: bool,
+    pub used_websocket: bool,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, JsonSchema, TS)]

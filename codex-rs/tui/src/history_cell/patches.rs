@@ -1,6 +1,7 @@
 //! Patch summaries and image-tool transcript helpers.
 
 use super::*;
+use crate::diff_render;
 use crate::line_truncation::truncate_line_with_ellipsis_if_overflow;
 use crate::terminal_hyperlinks::TerminalHyperlink;
 use crate::terminal_hyperlinks::adaptive_wrap_hyperlink_lines;
@@ -10,6 +11,16 @@ use codex_utils_path_uri::LegacyAppPathString;
 #[cfg(test)]
 #[path = "patches_tests.rs"]
 mod tests;
+
+const PATCH_ACTIVITY_PREFIX: &str = "patch:";
+
+pub(crate) fn patch_activity_id(id: impl std::fmt::Display) -> String {
+    format!("{PATCH_ACTIVITY_PREFIX}{id}")
+}
+
+pub(crate) fn is_patch_activity(id: &str) -> bool {
+    id.starts_with(PATCH_ACTIVITY_PREFIX)
+}
 
 #[derive(Debug, Clone)]
 pub(crate) struct PatchHistoryCell {
@@ -21,7 +32,7 @@ pub(crate) struct PatchHistoryCell {
 
 impl PatchHistoryCell {
     pub(crate) fn with_activity_id(mut self, id: String) -> Self {
-        self.activity_id = format!("patch:{id}");
+        self.activity_id = patch_activity_id(id);
         self
     }
 
@@ -36,16 +47,20 @@ impl PatchHistoryCell {
     }
 
     fn diff_summary(&self, width: u16, preview_lines: Option<usize>) -> Vec<HyperlinkLine> {
-        let header = self
-            .declined
-            .then(|| "✘ Edit declined".red().bold().into());
-        crate::diff_render::create_diff_summary_with_header(
-            &self.changes,
-            &self.cwd,
-            usize::from(width),
-            preview_lines,
-            header,
-        )
+        let width = usize::from(width);
+        if self.declined {
+            diff_render::create_diff_summary_with_header(
+                &self.changes,
+                &self.cwd,
+                width,
+                preview_lines,
+                "✘ Edit declined".red().bold().into(),
+            )
+        } else if let Some(lines) = preview_lines {
+            diff_render::create_diff_preview_with_links(&self.changes, &self.cwd, width, lines)
+        } else {
+            diff_render::create_diff_summary_with_links(&self.changes, &self.cwd, width)
+        }
     }
 }
 
@@ -90,7 +105,10 @@ impl HistoryCell for PatchHistoryCell {
     }
 
     fn raw_lines(&self) -> Vec<Line<'static>> {
-        plain_lines(self.display_lines(RAW_DIFF_SUMMARY_WIDTH as u16))
+        if self.declined {
+            return plain_lines(self.display_lines(RAW_DIFF_SUMMARY_WIDTH as u16));
+        }
+        plain_lines(diff_render::create_diff_summary(&self.changes, &self.cwd, RAW_DIFF_SUMMARY_WIDTH))
     }
 }
 /// Create a new `PendingPatch` cell that lists the file‑level summary of
@@ -101,7 +119,7 @@ pub(crate) fn new_patch_event(
     cwd: &Path,
 ) -> PatchHistoryCell {
     PatchHistoryCell {
-        activity_id: format!("patch:{}", uuid::Uuid::new_v4()),
+        activity_id: patch_activity_id(uuid::Uuid::new_v4()),
         changes,
         cwd: cwd.to_path_buf(),
         declined: false,

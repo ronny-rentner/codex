@@ -69,7 +69,6 @@ pub(super) async fn run_lifecycle_modal<T>(
             result = &mut operation => break result,
             Some(event) = events.next() => {
                 let screen_size = tui.screen_size_for_event(&event)?;
-                let (event, commit) = event.route_commit_as_paste();
                 if matches!(&event, tui::TuiEvent::Paste(_) | tui::TuiEvent::FocusLost) {
                     app.cancel_pending_key_chord();
                 }
@@ -102,11 +101,11 @@ pub(super) async fn run_lifecycle_modal<T>(
                                 view.handle_paste(text);
                             }
                         } else {
-                            app.chat_widget.handle_terminal_paste(text, commit);
+                            app.chat_widget.handle_paste(text);
                         }
                         tui.frame_requester().schedule_frame();
                     }
-                    tui::TuiEvent::Key(_) | tui::TuiEvent::Paste(_) | tui::TuiEvent::Commit(_) | tui::TuiEvent::Preedit(_) | tui::TuiEvent::FocusLost | tui::TuiEvent::Mouse(_) => {}
+                    tui::TuiEvent::Key(_) | tui::TuiEvent::Paste(_) | tui::TuiEvent::Preedit(_) | tui::TuiEvent::FocusLost | tui::TuiEvent::Mouse(_) => {}
                     tui::TuiEvent::Draw | tui::TuiEvent::Resize(_) | tui::TuiEvent::Resume | tui::TuiEvent::FocusGained => {
                         app.expire_pending_key_chord(tui);
                         app.render_chat_widget_frame(tui, screen_size)?;

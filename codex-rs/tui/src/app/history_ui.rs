@@ -20,7 +20,7 @@ impl ThreadView {
         if thread_id != self.chat_widget.thread_id() {
             return false;
         }
-        let activity_id = format!("patch:{id}");
+        let activity_id = history_cell::patch_activity_id(id);
         let replacement = self.transcript_cells.iter().enumerate().rev().find_map(|(index, cell)| {
             let patch = cell.as_any().downcast_ref::<history_cell::PatchHistoryCell>()?;
             patch.declined_copy(&activity_id).map(|patch| (index, patch))
@@ -48,10 +48,8 @@ impl App {
         let changed = self.update_history(tui, |view, output| {
             view.mark_file_change_declined(output, thread_id, id)
         });
-        if changed && !tui.is_owned_screen() {
-            self.schedule_immediate_resize_reflow(tui);
-            let size = tui.terminal.last_known_screen_size;
-            self.maybe_run_resize_reflow(tui, size)?;
+        if changed {
+            self.finish_required_stream_reflow(tui)?;
         }
         Ok(())
     }

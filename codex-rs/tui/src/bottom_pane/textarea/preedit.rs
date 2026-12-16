@@ -10,9 +10,6 @@ impl TextArea {
     }
 
     pub(crate) fn set_preedit(&mut self, text: String) {
-        if !text.is_empty() && !self.has_preedit() {
-            self.mouse_selection = None;
-        }
         self.preedit = text;
     }
 
@@ -124,9 +121,11 @@ mod tests {
     }
 
     #[test]
-    fn starting_preedit_clears_selection_without_deleting_text_and_hit_tests_skip_preview() {
+    fn mouse_hit_tests_skip_preedit_preview() {
         let mut area = TextArea::new();
         area.set_text_clearing_elements("abcd");
+        area.set_cursor(2);
+        area.set_preedit("語\nxyz".into());
         let rect = Rect::new(0, 0, 12, 3);
         let mut state = TextAreaState::default();
         StatefulWidgetRef::render_ref(&&area, rect, &mut Buffer::empty(rect), &mut state);
@@ -136,16 +135,8 @@ mod tests {
             row,
             modifiers: KeyModifiers::NONE,
         };
-        area.handle_mouse(mouse(MouseEventKind::Down(MouseButton::Left), 0, 0), state);
-        area.handle_mouse(mouse(MouseEventKind::Drag(MouseButton::Left), 2, 0), state);
-        assert_eq!(area.mouse_selection_range(), Some(0..2));
-        area.set_preedit("語\nxyz".into());
-        assert_eq!(area.mouse_selection_range(), None);
-        assert_eq!(area.text(), "abcd");
-        StatefulWidgetRef::render_ref(&&area, rect, &mut Buffer::empty(rect), &mut state);
         area.handle_mouse(mouse(MouseEventKind::Down(MouseButton::Left), 1, 1), state);
         assert_eq!(area.cursor(), 2);
-        assert_eq!(area.mouse_selection_range(), None);
         area.handle_mouse(mouse(MouseEventKind::Down(MouseButton::Left), 4, 1), state);
         assert_eq!(area.cursor(), 3);
     }

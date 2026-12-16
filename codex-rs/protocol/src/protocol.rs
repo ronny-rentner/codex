@@ -2424,7 +2424,7 @@ pub struct ModelRerouteEvent {
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq, JsonSchema, TS)]
 pub struct ModelTransportEvent {
-    pub websocket_enabled: bool,
+    pub used_websocket: bool,
 }
 
 #[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq, JsonSchema, TS)]

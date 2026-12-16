@@ -2,32 +2,6 @@ use super::*;
 use pretty_assertions::assert_eq;
 
 #[test]
-fn approval_shortcut_accepts_only_marked_pastes() {
-    let (tx, mut rx) = unbounded_channel();
-    let mut pane = test_pane(AppEventSender::new(tx));
-    pane.push_approval_request(exec_request(), &Features::default());
-    pane.handle_preedit("y".into());
-    pane.handle_paste("y".into());
-    assert!(pane.has_active_modal());
-    assert!(pane.composer_has_preedit());
-    pane.handle_terminal_paste("y".into(), /*commit*/ true);
-    assert!(!pane.has_active_modal());
-    assert!(!pane.composer_has_preedit());
-    assert!(pane.composer_text().is_empty());
-    let mut decisions = Vec::new();
-    while let Ok(event) = rx.try_recv() {
-        if let AppEvent::SubmitThreadOp {
-            op: Op::ExecApproval { decision, .. },
-            ..
-        } = event
-        {
-            decisions.push(decision);
-        }
-    }
-    assert_eq!(decisions, vec![CommandExecutionApprovalDecision::Accept]);
-}
-
-#[test]
 fn preedit_delays_automatic_approval_opening_and_survives_f5_review() {
     let (tx, _rx) = unbounded_channel();
     let mut pane = test_pane(AppEventSender::new(tx));
@@ -36,10 +10,8 @@ fn preedit_delays_automatic_approval_opening_and_survives_f5_review() {
     pane.push_approval_request(exec_request(), &Features::default());
     pane.pre_draw_tick_at(Instant::now() + PROMPT_TYPING_IDLE_DELAY);
     assert!(!pane.has_active_modal());
-    assert!(pane.preedit_input_enabled());
     assert!(pane.toggle_pending_approval());
     assert!(pane.toggle_pending_approval());
-    assert!(pane.preedit_input_enabled());
     assert!(pane.composer_has_preedit());
     assert!(pane.dismiss_preedit());
     assert!(!pane.composer_has_preedit());
@@ -165,7 +137,7 @@ fn queued_input_and_status_stay_visible_when_approvals_open_and_minimize() {
 }
 
 #[test]
-fn minimized_approvals_preserve_selection_and_allow_queueing_in_every_mode() {
+fn minimized_approvals_allow_queueing_in_every_mode() {
     use codex_config::types::ApprovalPromptMode;
     for mode in [
         ApprovalPromptMode::Auto,
@@ -188,10 +160,6 @@ fn minimized_approvals_preserve_selection_and_allow_queueing_in_every_mode() {
         if !pane.has_active_modal() {
             assert!(pane.toggle_pending_approval());
         }
-        pane.handle_key_event(KeyCode::Down.into());
-        let area = Rect::new(0, 0, 100, 20);
-        let mut before = Buffer::empty(area);
-        pane.view_stack.last().unwrap().render(area, &mut before);
 
         for _ in 0..3 {
             assert!(pane.toggle_pending_approval());
@@ -205,9 +173,6 @@ fn minimized_approvals_preserve_selection_and_allow_queueing_in_every_mode() {
             pane.pre_draw_tick_at(Instant::now() + PROMPT_TYPING_IDLE_DELAY);
             assert!(!pane.has_active_modal());
             assert!(pane.toggle_pending_approval());
-            let mut after = Buffer::empty(area);
-            pane.view_stack.last().unwrap().render(area, &mut after);
-            assert_eq!(before, after);
         }
         while let Ok(event) = rx.try_recv() {
             assert!(!matches!(event, AppEvent::SubmitThreadOp { .. }));
@@ -221,6 +186,7 @@ fn minimized_approvals_preserve_selection_and_allow_queueing_in_every_mode() {
         pane.push_approval_request(second, &Features::default());
         pane.pre_draw_tick_at(Instant::now() + PROMPT_TYPING_IDLE_DELAY);
         assert!(!pane.has_active_modal());
+        let area = Rect::new(0, 0, 100, 20);
         let mut minimized = Buffer::empty(area);
         pane.as_renderable_with_options(ComposerRenderOptions::default())
             .render(area, &mut minimized);
@@ -366,8 +332,6 @@ fn approval_hint_and_warning_hint_keep_separate_shortcuts() {
     let (tx, _rx) = unbounded_channel();
     let mut pane = test_pane(AppEventSender::new(tx));
     pane.set_approval_prompt_mode(codex_config::types::ApprovalPromptMode::Manual);
-    pane.set_task_running(true);
-    pane.handle_paste("keep draft".into());
     pane.push_approval_request(exec_request(), &Features::default());
     let options = ComposerRenderOptions {
         warning_count: 2,
@@ -379,7 +343,6 @@ fn approval_hint_and_warning_hint_keep_separate_shortcuts() {
     pane.as_renderable_with_options(options)
         .render(area, &mut buffer);
     let text = snapshot_buffer(&buffer);
-    assert!(text.contains("tab to queue message"), "{text}");
     assert!(text.contains("2 warnings · f2 to view"), "{text}");
     assert!(text.contains("1 approval · f5 to review"), "{text}");
     let warning_position = buffer

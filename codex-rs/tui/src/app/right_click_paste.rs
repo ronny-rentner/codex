@@ -209,7 +209,10 @@ impl App {
             PasteSource::Primary => MouseButton::Middle,
         };
         let keep = match event {
-            TuiEvent::Draw | TuiEvent::Resize(_) | TuiEvent::FocusGained => true,
+            TuiEvent::Draw
+            | TuiEvent::Resize(_)
+            | TuiEvent::FocusGained
+            | TuiEvent::Preedit(_) => true,
             TuiEvent::Mouse(mouse) => {
                 mouse.kind == MouseEventKind::Moved
                     || (pending.shortcut.is_none()
@@ -228,9 +231,7 @@ impl App {
                         _ => false,
                     }
             }
-            TuiEvent::Paste(_) | TuiEvent::Commit(_) | TuiEvent::Preedit(_) | TuiEvent::FocusLost | TuiEvent::Resume => {
-                false
-            }
+            TuiEvent::Paste(_) | TuiEvent::FocusLost | TuiEvent::Resume => false,
         };
         if !keep {
             self.pending_right_click_paste = None;

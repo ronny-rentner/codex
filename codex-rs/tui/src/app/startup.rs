@@ -1473,9 +1473,6 @@ See the Codex keymap documentation for supported actions and examples."
             Ok(exit_reason)
         } else {
             loop {
-                if let Err(err) = tui::preedit::set_enabled(app.preedit_input_enabled()) {
-                    break Err(err.into());
-                }
                 if managed_worktree.is_none() {
                     app.release_abandoned_startup(&mut backends).await;
                 }
@@ -1878,7 +1875,7 @@ See the Codex keymap documentation for supported actions and examples."
                                 &event,
                                 TuiEvent::Key(key)
                                     if matches!(key.kind, KeyEventKind::Press | KeyEventKind::Repeat)
-                            ) || matches!(&event, TuiEvent::Paste(_) | TuiEvent::Commit(_)))
+                            ) || matches!(&event, TuiEvent::Paste(_)))
                                 && !app.reconnect.offline
                                 && pending_startup_draft.is_none()
                                 && !waiting_for_initial_session_configured

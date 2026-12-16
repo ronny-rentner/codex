@@ -65,11 +65,11 @@ impl ChatWidget {
     }
     pub(crate) fn new_with_app_event(common: ChatWidgetInit) -> Self {
         let mut widget = Self::new_with_op_target(common, CodexOpTarget::AppEvent);
-        widget.enable_agents_navigation();
+        widget.maybe_enable_agents_navigation();
         widget
     }
 
-    pub(crate) fn enable_agents_navigation(&mut self) {
+    pub(crate) fn maybe_enable_agents_navigation(&mut self) {
         if self.config.features.enabled(Feature::CommandCenter) {
             self.bottom_pane.enable_agents_navigation();
         }
@@ -319,7 +319,7 @@ impl ChatWidget {
             #[cfg(test)]
             pet_image_support_override: None,
             thread_id: None,
-            model_websocket_enabled: None,
+            model_used_websocket: None,
             thread_name: None,
             thread_rename_block_message: None,
             active_side_conversation: false,

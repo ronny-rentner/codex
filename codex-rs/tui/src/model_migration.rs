@@ -160,7 +160,6 @@ pub(crate) async fn run_model_migration_prompt(
             match event {
                 TuiEvent::Key(key_event) => screen.handle_key(key_event),
                 TuiEvent::Paste(_)
-                | TuiEvent::Commit(_)
                 | TuiEvent::Preedit(_)
                 | TuiEvent::FocusLost
                 | TuiEvent::Mouse(_) => {}

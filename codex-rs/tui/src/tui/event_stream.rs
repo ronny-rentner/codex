@@ -515,7 +515,6 @@ impl<S: EventSource + Default + Unpin> TuiEventStream<S> {
             Event::CellSize(_, _) => None,
             Event::Paste(pasted) => Some(TuiEvent::Paste(pasted)),
             Event::Preedit(text) => Some(TuiEvent::Preedit(text)),
-            Event::ReplacePreedit(text) => Some(TuiEvent::Commit(text)),
             Event::FocusGained => {
                 self.terminal_focused.store(true, Ordering::Relaxed);
                 Some(TuiEvent::FocusGained)
@@ -720,16 +719,6 @@ mod tests {
 
         assert!(matches!(stream.next().await, Some(TuiEvent::FocusLost)));
         assert!(!terminal_focused.load(Ordering::Relaxed));
-    }
-
-    #[tokio::test(flavor = "current_thread")]
-    async fn only_marked_pastes_are_commits() {
-        let (broker, handle, _draw_tx, draw_rx, terminal_focused) = setup();
-        let mut stream = make_stream(broker, draw_rx, terminal_focused);
-        handle.send(Ok(Event::ReplacePreedit("hello".into())));
-        handle.send(Ok(Event::Paste("hello".into())));
-        assert!(matches!(stream.next().await, Some(TuiEvent::Commit(text)) if text == "hello"));
-        assert!(matches!(stream.next().await, Some(TuiEvent::Paste(text)) if text == "hello"));
     }
 
     #[tokio::test(flavor = "current_thread")]

@@ -812,7 +812,7 @@ async fn run_onboarding_screen_inner(
                                 .await;
                             }
                         }
-                        TuiEvent::Paste(text) | TuiEvent::Commit(text) => {
+                        TuiEvent::Paste(text) => {
                             onboarding_screen.handle_paste(text);
                         }
                         TuiEvent::Draw

@@ -1179,14 +1179,8 @@ impl BottomPane {
     }
 
     pub fn handle_paste(&mut self, pasted: String) {
-        self.handle_terminal_paste(pasted, false);
-    }
-
-    pub(crate) fn handle_terminal_paste(&mut self, pasted: String, commit: bool) {
         self.interrupt_config_editor_transition();
-        if commit {
-            self.handle_preedit(String::new());
-        } else if !pasted.is_empty() {
+        if !pasted.is_empty() {
             self.record_composer_activity_at(Instant::now());
         }
         if self.warnings_active() {
@@ -1201,11 +1195,7 @@ impl BottomPane {
             return;
         }
         if let Some(view) = self.view_stack.last_mut() {
-            let needs_redraw = if commit {
-                view.handle_commit(pasted)
-            } else {
-                view.handle_paste(pasted)
-            };
+            let needs_redraw = view.handle_paste(pasted);
             let view_complete = view.is_complete();
             if view_complete {
                 self.view_stack.clear();
@@ -1402,21 +1392,12 @@ impl BottomPane {
         self.composer.input_enabled()
     }
 
-    pub(crate) fn preedit_input_enabled(&self) -> bool {
-        !self.warnings_active()
-            && !self
-                .questions
-                .as_ref()
-                .is_some_and(|questions| questions.expanded)
-            && self.composer.preedit_input_enabled()
-    }
-
     pub(crate) fn composer_has_preedit(&self) -> bool {
         self.composer.has_preedit()
     }
 
     pub(crate) fn dismiss_preedit(&mut self) -> bool {
-        if !self.preedit_input_enabled() || !self.composer.has_preedit() {
+        if !self.composer.has_preedit() {
             return false;
         }
         self.handle_preedit(String::new());

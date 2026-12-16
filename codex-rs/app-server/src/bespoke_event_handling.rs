@@ -413,7 +413,7 @@ pub(crate) async fn apply_bespoke_event_handling(
                 .send_server_notification(ServerNotification::ModelTransport(
                     ModelTransportNotification {
                         thread_id: conversation_id.to_string(),
-                        websocket_enabled: event.websocket_enabled,
+                        used_websocket: event.used_websocket,
                     },
                 ))
                 .await;

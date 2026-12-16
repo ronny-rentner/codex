@@ -826,8 +826,8 @@ impl ChatWidget {
                 .thread_id
                 .map(|_| format!("provider: {}", self.config.model_provider_id)),
             StatusLineItem::Transport => self
-                .model_websocket_enabled
-                .map(|enabled| if enabled { "W" } else { "H" }.to_string()),
+                .model_used_websocket
+                .map(|used_websocket| if used_websocket { "W" } else { "H" }.to_string()),
             StatusLineItem::CurrentDir => Some(self.workspace_directory_display()),
             StatusLineItem::ProjectRoot => self.status_line_project_root_name(),
             StatusLineItem::Hostname => os_host_name(),

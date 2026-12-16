@@ -32,6 +32,7 @@ mod turn_tip;
 use crate::terminal_hyperlinks::bidi;
 use std::sync::Arc;
 
+use crate::app_event_sender::AppEventSender;
 use crate::chatwidget::ActiveCellTranscriptKey;
 use crate::history_cell::HistoryCell;
 use crate::history_cell::HistoryRenderMode;
@@ -118,7 +119,7 @@ pub(crate) struct TranscriptView {
     follow_control: follow_control::FollowControl,
     pub(crate) show_follow_control: bool,
     pub(crate) expand_file_diffs: bool,
-    pub(crate) pending_file_diff_expansion: Option<bool>,
+    pub(crate) app_event_tx: Option<AppEventSender>,
     copy_feedback: Option<composer_gap::CopyFeedback>,
     composer_tip: Option<(Rect, HyperlinkLine)>,
     turn_tip_key: Option<EntryKey>,
@@ -172,7 +173,7 @@ impl Default for TranscriptView {
             follow_control: follow_control::FollowControl::default(),
             show_follow_control: true,
             expand_file_diffs: false,
-            pending_file_diff_expansion: None,
+            app_event_tx: None,
             copy_feedback: None,
             composer_tip: None,
             turn_tip_key: None,

@@ -210,8 +210,11 @@ fn activity_marker(start_time: Option<Instant>, animations_enabled: bool) -> Spa
 }
 
 impl HistoryCell for ExecCell {
-    fn has_stable_transcript_height(&self) -> bool {
-        !self.animations_enabled() || !self.is_active()
+    fn transcript_animation_tick(&self) -> Option<u64> {
+        if !self.animations_enabled() {
+            return None;
+        }
+        Some((self.active_start_time()?.elapsed().as_millis() / 50) as u64)
     }
 
     fn append_reasoning(&mut self, cell: Box<dyn HistoryCell>) -> Result<(), Box<dyn HistoryCell>> {

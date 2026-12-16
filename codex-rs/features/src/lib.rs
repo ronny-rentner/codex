@@ -682,7 +682,7 @@ pub struct LegacyFeatureUsage {
 pub struct Features {
     enabled: BTreeSet<Feature>,
     legacy_usages: BTreeSet<LegacyFeatureUsage>,
-    pub code_mode_configured: bool,
+    code_mode_configured: bool,
     /// Spawned agents require their own opt-in, independent of the root feature flag.
     pub subagent_async_messages_enabled: bool,
     pub async_messages_in_code_mode: bool,
@@ -729,6 +729,10 @@ impl Features {
 
     pub fn enabled(&self, f: Feature) -> bool {
         self.enabled.contains(&f)
+    }
+
+    pub fn code_mode_configured(&self) -> bool {
+        self.code_mode_configured
     }
 
     pub fn defer_image_generation_enabled(&self) -> bool {
@@ -904,9 +908,6 @@ impl Features {
                     }
                     if k != feat.key() {
                         self.record_legacy_usage(k.as_str(), feat);
-                    }
-                    if matches!(feat, Feature::CodeMode | Feature::CodeModeOnly) {
-                        self.code_mode_configured = true;
                     }
                     if *v {
                         self.enable(feat);
@@ -1113,6 +1114,8 @@ impl Features {
             }
         }
         let entries = features.entries();
+        self.code_mode_configured |= entries.contains_key(Feature::CodeMode.key())
+            || entries.contains_key(Feature::CodeModeOnly.key());
         self.apply_map(&entries);
     }
 }

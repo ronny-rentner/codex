@@ -117,7 +117,6 @@ impl RenderedSelection {
             }
             TuiEvent::Key(_)
             | TuiEvent::Paste(_)
-            | TuiEvent::Commit(_)
             | TuiEvent::Preedit(_)
             | TuiEvent::Resize(_)
             | TuiEvent::FocusLost

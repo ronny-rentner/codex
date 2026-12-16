@@ -1627,9 +1627,10 @@ impl Session {
             .await;
         }
 
+        let requested_mode = crate::tools::requested_tool_mode(tc, tc.model_info());
         if !tc.code_mode_available
             && matches!(
-                crate::tools::requested_tool_mode(tc, tc.model_info()),
+                requested_mode,
                 codex_protocol::openai_models::ToolMode::CodeMode
                     | codex_protocol::openai_models::ToolMode::CodeModeOnly
             )
@@ -1642,9 +1643,7 @@ impl Session {
                 .await;
         }
 
-        if let Some(message) =
-            unsupported_code_mode_warning(tc.model_info(), tc.config.features.get())
-        {
+        if let Some(message) = unsupported_code_mode_warning(tc.model_info(), requested_mode) {
             self.send_event(tc, EventMsg::Warning(WarningEvent { message }))
                 .await;
         }

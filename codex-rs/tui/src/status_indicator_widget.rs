@@ -305,20 +305,18 @@ impl StatusIndicator<'_> {
         let now = row.prepared_at.unwrap_or_else(Instant::now);
         let elapsed_duration = self.timer.display_elapsed_at(now);
         let pretty_elapsed = fmt_elapsed_compact(elapsed_duration.as_secs());
-        let progress =
-            MotionMode::from_animations_enabled(row.animations_enabled && row.effects.progress);
         let mut spans = Vec::with_capacity(5);
         let mut label_columns = usize::from(width);
-        let indicator = if row.effects.shimmer {
-            activity_indicator(
-                Some(self.timer.last_resume_at),
-                progress,
-                ReducedMotionIndicator::Hidden,
-            )
+        let fallback = if row.animations_enabled && row.effects.progress {
+            ReducedMotionIndicator::StaticBullet
         } else {
-            (progress == MotionMode::Animated).then(|| "•".dim())
+            ReducedMotionIndicator::Hidden
         };
-        if let Some(indicator) = indicator {
+        if let Some(indicator) = activity_indicator(
+            Some(self.timer.last_resume_at),
+            MotionMode::for_activity_dots(row.animations_enabled, row.effects),
+            fallback,
+        ) {
             label_columns = label_columns.saturating_sub(indicator.width() + 1);
             spans.push(indicator);
             spans.push(" ".into());
@@ -377,9 +375,10 @@ impl Renderable for StatusIndicator<'_> {
         if area.is_empty() {
             return;
         }
-        let animated = self.row.animations_enabled
-            && self.row.effects.shimmer
-            && (self.row.effects.progress || !contains_rtl_or_arabic_number(self.row.header()));
+        let animated = MotionMode::for_activity_dots(self.row.animations_enabled, self.row.effects)
+            == MotionMode::Animated
+            || (self.row.shimmer_motion() == MotionMode::Animated
+                && !contains_rtl_or_arabic_number(self.row.header()));
         let delay = if animated {
             Some(Duration::from_millis(32))
         } else {

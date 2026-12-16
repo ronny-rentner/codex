@@ -169,6 +169,7 @@ impl ChatWidget {
                 self.refresh_account_scoped_models();
             }
             self.backend_banner_notice_model = None;
+            self.model_used_websocket = None;
             self.automatic_model_switch_state =
                 backend_banners::AutomaticModelSwitchState::default();
             self.review.recent_auto_review_denials = RecentAutoReviewDenials::default();

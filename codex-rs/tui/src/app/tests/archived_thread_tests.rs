@@ -12,7 +12,7 @@ async fn archived_thread_notice_blocks_input_and_unarchives_with_draft() -> Resu
         "archived writer",
     ] {
         let (mut app, _codex_home) = Box::pin(make_history_test_app()).await?;
-        app.chat_widget.enable_agents_navigation();
+        app.chat_widget.maybe_enable_agents_navigation();
         let (tx, mut events) = unbounded_channel();
         app.app_event_tx = AppEventSender::new(tx);
         let thread_id =

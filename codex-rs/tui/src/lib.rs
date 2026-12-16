@@ -2032,7 +2032,12 @@ async fn run_ratatui_app(
             trust_cwd,
             onboarding::DirectoryTrustOptions {
                 resumed_thread: resumed_thread.as_ref(),
-                cancel: Some(onboarding::TrustCancelAction::StartupOverview),
+                // Without the command center, cancelling quits through `App::open_agents_overview`.
+                cancel: Some(if config.features.enabled(Feature::CommandCenter) {
+                    onboarding::TrustCancelAction::StartupOverview
+                } else {
+                    onboarding::TrustCancelAction::Quit
+                }),
             },
             Some(&mut startup_draft),
         )

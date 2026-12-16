@@ -335,7 +335,7 @@ impl ChatWidget {
             }
             ServerNotification::ModelRerouted(_) => {}
             ServerNotification::ModelTransport(notification) => {
-                self.model_websocket_enabled = Some(notification.websocket_enabled);
+                self.model_used_websocket = Some(notification.used_websocket);
                 self.refresh_status_line();
             }
             ServerNotification::ModelVerification(notification) => {

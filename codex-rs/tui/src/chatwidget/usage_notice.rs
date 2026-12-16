@@ -15,6 +15,7 @@ use codex_app_server_protocol::RateLimitSnapshot;
 use codex_app_server_protocol::RateLimitWindow;
 use codex_config::types::UsageNoticeMode;
 use codex_protocol::account::PlanType;
+use ratatui::style::Style;
 use ratatui::text::Line;
 
 #[derive(Default)]
@@ -30,6 +31,27 @@ pub(super) struct UsageNoticeState {
 }
 
 impl UsageNoticeState {
+    fn notice_parts(window: &RateLimitWindow, is_secondary: bool) -> (String, String, Style) {
+        let label = limit_label_for_window(window.window_duration_mins, is_secondary);
+        // Percentages are rounded by the protocol; 100% alone does not prove a hard stop.
+        let remaining = if window.used_percent >= 100 {
+            "<1".to_string()
+        } else {
+            (100 - window.used_percent).to_string()
+        };
+        let mut style = crate::style::warning_notice_style();
+        if window.used_percent >= 90 {
+            style = style.bold();
+        }
+        (label, remaining, style)
+    }
+
+    fn compact_line(&self) -> Option<Line<'static>> {
+        let (window, is_secondary) = self.current()?;
+        let (label, remaining, style) = Self::notice_parts(&window, is_secondary);
+        Some(Line::from(format!("{remaining} % of {label} left")).style(style))
+    }
+
     fn line(
         &self,
         width: u16,
@@ -37,19 +59,13 @@ impl UsageNoticeState {
         clock_format: ClockFormat,
     ) -> Option<Line<'static>> {
         let (window, is_secondary) = self.current()?;
-        let label = limit_label_for_window(window.window_duration_mins, is_secondary);
-        // Percentages are rounded by the protocol; 100% alone does not prove a hard stop.
-        let remaining = if window.used_percent >= 100 {
-            "<1%".to_string()
-        } else {
-            format!("{}%", 100 - window.used_percent)
-        };
+        let (label, remaining, style) = Self::notice_parts(&window, is_secondary);
         let emphasis = if window.used_percent >= 95 {
             "only "
         } else {
             ""
         };
-        let summary = format!("⚠ {label} limit: {emphasis}{remaining} left");
+        let summary = format!("⚠ {label} limit: {emphasis}{remaining}% left");
         let reset = window
             .resets_at
             .and_then(|timestamp| DateTime::from_timestamp(timestamp, /*nsecs*/ 0))
@@ -65,11 +81,7 @@ impl UsageNoticeState {
                 )
             })
             .unwrap_or_default();
-        let mut style = crate::style::warning_notice_style();
-        if window.used_percent >= 90 {
-            style = style.bold();
-        }
-        let compact = Line::from(format!("⚠ {label} {remaining} left"));
+        let compact = Line::from(format!("⚠ {label} {remaining}% left"));
         // Prefer half the row, but keep a complete warning on narrow terminals.
         let notice_width = (usize::from(width) / 2)
             .max(compact.width())
@@ -180,23 +192,7 @@ impl ChatWidget {
             return None;
         }
         if self.local_settings.tui.usage_notice == UsageNoticeMode::BottomLine {
-            let (window, secondary) = self.usage_notice_state.current()?;
-            let label = limit_label_for_window(window.window_duration_mins, secondary);
-            let remaining = if window.used_percent >= 100 {
-                "<1".to_string()
-            } else {
-                (100 - window.used_percent).to_string()
-            };
-            let style = crate::style::warning_notice_style();
-            return Some(
-                Line::from(format!("{remaining} % of {label} left")).style(
-                    if window.used_percent >= 90 {
-                        style.bold()
-                    } else {
-                        style
-                    },
-                ),
-            );
+            return self.usage_notice_state.compact_line();
         }
         self.usage_notice_state
             .line(width, Local::now(), self.clock_format)

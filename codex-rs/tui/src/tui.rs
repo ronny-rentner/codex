@@ -74,7 +74,7 @@ mod job_control;
 mod link_pointer;
 #[cfg(unix)]
 mod palette_source;
-pub(crate) mod preedit;
+mod preedit;
 #[cfg(all(test, windows))]
 #[path = "tui/windows_console_tests.rs"]
 mod windows_console_tests;
@@ -263,6 +263,7 @@ fn set_modes() -> Result<terminal_capabilities::SessionCapabilities> {
     ensure_virtual_terminal_processing()?;
 
     execute!(stdout(), EnableBracketedPaste)?;
+    preedit::set_enabled(true)?;
 
     enable_raw_mode()?;
     #[cfg(windows)]
@@ -684,8 +685,8 @@ pub enum TuiEvent {
     Key(KeyEvent),
     /// A bracketed paste payload normalized by the app layer before it reaches the composer.
     Paste(String),
+    /// The complete provisional composer input. Empty text clears it.
     Preedit(String),
-    Commit(String),
     /// A terminal mouse event for pointer interactions.
     Mouse(MouseEvent),
     /// A terminal size notification and its reported dimensions.
@@ -704,15 +705,6 @@ pub enum TuiEvent {
     FocusGained,
     /// A terminal focus notification indicating that the terminal or tab became inactive.
     FocusLost,
-}
-
-impl TuiEvent {
-    pub(crate) fn route_commit_as_paste(self) -> (Self, bool) {
-        match self {
-            Self::Commit(text) => (Self::Paste(text), true),
-            event => (event, false),
-        }
-    }
 }
 
 /// Controls whether the TUI requests mouse events from the terminal.
@@ -1023,9 +1015,6 @@ impl Tui {
 
     // Drop crossterm EventStream to avoid stdin conflicts with other processes.
     pub fn pause_events(&mut self) {
-        if let Err(err) = preedit::set_enabled(false) {
-            tracing::warn!(%err, "failed to disable preedit forwarding");
-        }
         self.link_hover.mouse = None;
         self.event_broker.pause_events();
     }
@@ -1306,9 +1295,6 @@ impl Tui {
     }
 
     pub(crate) fn input_stream(&self) -> TuiEventStream {
-        if let Err(err) = preedit::set_enabled(false) {
-            tracing::warn!(%err, "failed to disable preedit forwarding for a new input owner");
-        }
         TuiEventStream::new(
             self.event_broker.clone(),
             self.draw_tx.subscribe(),
@@ -1657,7 +1643,7 @@ impl Tui {
         matcher: &mut crate::keymap::KeyChordMatcher,
     ) -> bool {
         let covered = match event {
-            TuiEvent::Paste(_) | TuiEvent::Commit(_) | TuiEvent::FocusLost => false,
+            TuiEvent::Paste(_) | TuiEvent::FocusLost => false,
             TuiEvent::Mouse(mouse) if mouse.kind != crossterm::event::MouseEventKind::Moved => {
                 matches!(mouse.kind, crossterm::event::MouseEventKind::Down(_))
                     && self.shortcut_hud_contains(*mouse)

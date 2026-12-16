@@ -23,6 +23,7 @@ use core_test_support::test_codex::TestCodex;
 use core_test_support::test_codex::local_requests;
 use core_test_support::test_codex::test_codex;
 use core_test_support::test_codex::turn_permission_fields;
+use core_test_support::wait_for_event;
 use pretty_assertions::assert_eq;
 use tokio::time::Duration;
 use tokio::time::timeout;
@@ -83,24 +84,7 @@ async fn websocket_fallback_switches_to_http_on_upgrade_required_connect() -> Re
         });
     let test = builder.build(&server).await?;
 
-    test.codex
-        .start_or_steer_turn(TurnInputRequest::user_input(vec![UserInput::Text {
-            text: "hello".into(),
-            text_elements: Vec::new(),
-        }]))
-        .await?;
-    let mut transports = Vec::new();
-    loop {
-        let event = timeout(Duration::from_secs(10), test.codex.next_event())
-            .await??
-            .msg;
-        match event {
-            EventMsg::ModelTransport(event) => transports.push(event.websocket_enabled),
-            EventMsg::TurnComplete(_) => break,
-            _ => {}
-        }
-    }
-    assert_eq!(transports, vec![false]);
+    test.submit_text_turn("hello").await?;
 
     let requests = server.received_requests().await.unwrap_or_default();
     let websocket_attempts = requests
@@ -335,8 +319,23 @@ async fn websocket_fallback_is_sticky_across_turns() -> Result<()> {
     });
     let test = builder.build(&server).await?;
 
-    test.submit_turn("first").await?;
-    test.submit_turn("second").await?;
+    let mut transports = Vec::new();
+    for prompt in ["first", "second"] {
+        test.codex
+            .start_or_steer_turn(TurnInputRequest::user_input(vec![UserInput::Text {
+                text: prompt.into(),
+                text_elements: Vec::new(),
+            }]))
+            .await?;
+        wait_for_event(&test.codex, |event| {
+            if let EventMsg::ModelTransport(transport) = event {
+                transports.push(transport.used_websocket);
+            }
+            matches!(event, EventMsg::TurnComplete(_))
+        })
+        .await;
+    }
+    assert_eq!(transports, vec![false]);
 
     let requests = server.received_requests().await.unwrap_or_default();
     let websocket_attempts = requests

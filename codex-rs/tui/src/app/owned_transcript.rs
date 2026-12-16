@@ -300,11 +300,9 @@ impl App {
     }
 
     pub(super) fn sync_owned_transcript(&mut self, width: u16) -> bool {
-        self.thread_views.current_mut().sync_owned_transcript(
-            width,
-            &self.local_settings,
-            &self.keymap,
-        )
+        let view = self.thread_views.current_mut();
+        view.transcript_view.app_event_tx.get_or_insert_with(|| self.app_event_tx.clone());
+        view.sync_owned_transcript(width, &self.local_settings, &self.keymap)
     }
 
     pub(crate) fn render_owned_transcript(
@@ -1345,10 +1343,7 @@ impl App {
         self.draw_pet_images(tui, size, rendered_area)
     }
 
-    pub(super) async fn remember_file_diff_expansion(&mut self) {
-        let Some(expanded) = self.transcript_view.pending_file_diff_expansion.take() else {
-            return;
-        };
+    pub(super) async fn persist_file_diff_expansion(&mut self, expanded: bool) {
         if expanded == self.local_settings.tui.expand_file_diffs {
             return;
         }
@@ -1523,10 +1518,7 @@ impl App {
                 && ((key.modifiers.is_empty()
                     && matches!(key.code, KeyCode::PageUp | KeyCode::PageDown))
                     || crate::transcript_view::JumpTarget::from_key(*key).is_some())
-                && self.transcript_view.can_scroll_without_refresh(
-                    &self.transcript_cells,
-                    self.chat_widget.active_cell_transcript_key(),
-                ))
+                && self.can_scroll_without_refresh())
             && ((!matches!(key.code, KeyCode::Char(_)) && !self.chat_widget.is_in_paste_burst())
                 || self.transcript_view.is_search_editing()
                 || self.transcript_view.is_activity_focused()
@@ -1721,7 +1713,7 @@ impl App {
             TuiEvent::Mouse(mouse) => thread_view
                 .transcript_view
                 .handle_mouse(*mouse, &thread_view.transcript_cells),
-            TuiEvent::Paste(text) | TuiEvent::Commit(text) => {
+            TuiEvent::Paste(text) => {
                 if self.transcript_view.is_select_mode()
                     && !self.transcript_view.is_search_editing()
                 {

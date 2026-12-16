@@ -81,7 +81,7 @@ pub(crate) fn flat_tool_name(tool_name: &ToolName) -> Cow<'_, str> {
 pub(crate) fn requested_tool_mode(turn_context: &TurnContext, model_info: &ModelInfo) -> ToolMode {
     let features = &turn_context.config.features;
     if let Some(mode) = model_info.tool_mode
-        && !features.code_mode_configured
+        && !features.code_mode_configured()
         && features.required_value(Feature::CodeMode).is_none()
         && features.required_value(Feature::CodeModeOnly).is_none()
     {

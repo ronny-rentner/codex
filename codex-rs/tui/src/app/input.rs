@@ -441,18 +441,6 @@ impl App {
         contexts.with_voice_toggle(&self.keymap)
     }
 
-    pub(super) fn preedit_input_enabled(&self) -> bool {
-        self.overlay.is_none()
-            && !self.agents_overview_has_focus()
-            && !self.sidebar_has_focus()
-            && self.focused_document().is_none()
-            && !self.transcript_view.is_search_editing()
-            && !self.transcript_view.is_select_mode()
-            && !self.transcript_view.is_activity_focused()
-            && !self.backtrack.overlay_preview_active
-            && self.chat_widget.preedit_input_enabled()
-    }
-
     pub(super) fn voice_toggle_pressed(&self, key: KeyEvent) -> bool {
         key.kind == KeyEventKind::Press
             && self
@@ -844,7 +832,6 @@ impl App {
                 if tui.is_owned_screen()
                     && view.transcript_view.toggle_pending_patch(&view.transcript_cells, thread_id, id)
                 {
-                    self.remember_file_diff_expansion().await;
                     tui.frame_requester().schedule_frame();
                 } else {
                     self.open_transcript_overlay(tui);

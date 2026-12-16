@@ -12,11 +12,10 @@
 //! and input classification share a clock, including in paused-time tests. Copy shortcuts and right
 //! clicks preserve selected draft text.
 //! Terminal-forwarded preedit is an underlined, multiline preview at the insertion point, outside
-//! the committed draft and undo/history. Starting it clears selection highlighting without deletion.
+//! the committed draft and undo/history.
 //! While it exists, the caret is hidden and submission/queuing are blocked. An empty update or the
 //! first Escape clears only the preview; a commit then enters through the normal input path.
-//! Completion menus use committed text. Forwarding follows composer focus; switching to another
-//! field disables it, while the last preview remains until a received update or local dismissal.
+//! Completion menus use committed text.
 //! Approval deferral treats preedit as typing, and explicit approval toggles remain available.
 //!
 //! Local recall retains full draft metadata for composer submissions and accepted command-line
@@ -1291,14 +1290,6 @@ impl ChatComposer {
         self.cursor_pos_with_options(area, ComposerRenderOptions::default())
     }
 
-    pub(crate) fn preedit_input_enabled(&self) -> bool {
-        self.draft.input_enabled
-            && !self.blocks_direct_input
-            && self.attachments.selected_remote_image_index.is_none()
-            && self.history_search.is_none()
-            && self.draft.textarea.vim_query().is_none()
-    }
-
     pub(crate) fn has_preedit(&self) -> bool {
         self.draft.textarea.has_preedit()
     }
@@ -2131,11 +2122,7 @@ impl ChatComposer {
             return (InputResult::None, false);
         }
 
-        if self.preedit_input_enabled()
-            && self.has_preedit()
-            && key_event.code == KeyCode::Esc
-            && key_event.modifiers.is_empty()
-        {
+        if self.has_preedit() && key_event.code == KeyCode::Esc && key_event.modifiers.is_empty() {
             self.handle_preedit(String::new());
             return (InputResult::None, true);
         }
@@ -5339,20 +5326,6 @@ mod tests {
             InputResult::None
         ));
         assert_eq!(composer.current_text(), "draft");
-    }
-
-    #[test]
-    fn history_search_leaves_preedit_in_the_composer() {
-        let (mut composer, _events) = new_test_composer();
-        composer.handle_preedit("unfinished".into());
-        composer.handle_key_event(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
-        assert!(composer.history_search.is_some());
-        assert!(!composer.preedit_input_enabled());
-        composer.handle_key_event(KeyCode::Esc.into());
-        assert!(composer.preedit_input_enabled());
-        assert!(composer.has_preedit());
-        composer.handle_key_event(KeyCode::Esc.into());
-        assert!(!composer.has_preedit());
     }
 
     #[test]

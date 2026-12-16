@@ -193,6 +193,11 @@ impl App {
 
     pub(super) fn open_agents_overview(&mut self, app_server: &AppServerSession) {
         if !self.config.features.enabled(Feature::CommandCenter) {
+            // Archive, delete and cancelled startup prompts land here without a conversation.
+            // Without the command center there is nothing to return to, so quit instead.
+            if self.chat_widget.thread_id().is_none() {
+                self.app_event_tx.send(AppEvent::Exit(ExitMode::Immediate));
+            }
             return;
         }
         self.discover_dot_for_agents(app_server);

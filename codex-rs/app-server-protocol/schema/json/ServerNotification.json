@@ -3501,13 +3501,13 @@
         "threadId": {
           "type": "string"
         },
-        "websocketEnabled": {
+        "usedWebsocket": {
           "type": "boolean"
         }
       },
       "required": [
         "threadId",
-        "websocketEnabled"
+        "usedWebsocket"
       ],
       "type": "object"
     },

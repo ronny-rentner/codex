@@ -97,7 +97,9 @@ finally:
         ],
         /*editor*/ None,
     )?;
+    terminal.supports_preedit = true;
     terminal.wait_for_startup()?;
+    ensure!(contains_bytes(&terminal.output, b"\x1b[?2035h"));
     terminal.answer_handoff_queries = true;
     // The /status palette can appear during startup. The separator only appears
     // once an attached thread has an ID alongside its run state.
@@ -108,6 +110,7 @@ finally:
     // Use the Ctrl-Z encoding of the keyboard protocol negotiated by this PTY.
     terminal.write_input(b"\x1b[122;5u")?;
     terminal.wait_for_screen("<bg>")?;
+    ensure!(contains_bytes(&terminal.output[before_suspend..], b"\x1b[?2035l"));
     // Observe the background interval before allowing the shell to hand off the terminal.
     terminal.read_output(Duration::from_millis(/*millis*/ 200))?;
     let shell_pid = terminal.child.id().try_into()?;
@@ -130,6 +133,7 @@ finally:
             && let Some((_, foreground)) = output.split_once("<fg>")
             && foreground.contains("\x1b[6n")
         {
+            ensure!(foreground.contains("\x1b[?2035h"));
             // SAFETY: the shell is our own unreaped child.
             ensure!(unsafe { libc::kill(shell_pid, libc::SIGUSR1) } == 0);
             notified = true;

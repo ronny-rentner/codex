@@ -424,6 +424,7 @@ pub(super) struct PtyCodex {
     cursor_answered: bool,
     palette_answered: bool,
     keyboard_answered: bool,
+    supports_preedit: bool,
     answer_handoff_queries: bool,
     _codex_home: TempDir,
 }
@@ -549,6 +550,7 @@ impl PtyCodex {
             cursor_answered: false,
             palette_answered: false,
             keyboard_answered: false,
+            supports_preedit: false,
             answer_handoff_queries: false,
             _codex_home: codex_home,
         })
@@ -615,6 +617,9 @@ impl PtyCodex {
         if !self.keyboard_answered && contains_bytes(&self.output, b"\x1b[c") {
             if contains_bytes(&self.output, b"\x1b[?u") {
                 self.write_input(b"\x1b[?7u")?;
+            }
+            if self.supports_preedit && contains_bytes(&self.output, b"\x1b[?2035$p") {
+                self.write_input(b"\x1b[?2035;2$y")?;
             }
             self.write_input(b"\x1b[?1;2c")?;
             self.keyboard_answered = true;

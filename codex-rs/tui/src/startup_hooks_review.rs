@@ -174,7 +174,6 @@ async fn run_startup_hooks_review_app(
                 }
             }
             TuiEvent::Paste(_)
-            | TuiEvent::Commit(_)
             | TuiEvent::Preedit(_)
             | TuiEvent::FocusLost
             | TuiEvent::Mouse(_) => {}

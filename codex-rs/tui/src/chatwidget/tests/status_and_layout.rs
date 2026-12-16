@@ -3548,13 +3548,15 @@ async fn status_line_invalid_items_warn_once() {
 #[tokio::test]
 async fn transport_status_updates_without_replacing_retry_status() {
     let (mut chat, _rx, _op_rx) = make_chatwidget_manual(/*model_override*/ None).await;
+    let thread_id = ThreadId::new();
+    chat.handle_thread_session(super::app_server::configured_thread_session(thread_id));
     chat.setup_status_line(vec![StatusLineItem::Transport], /*use_theme_colors*/ false);
     assert_eq!(status_line_text(&chat), None);
 
     chat.handle_server_notification(
         ServerNotification::ModelTransport(codex_app_server_protocol::ModelTransportNotification {
-            thread_id: "thread-1".to_string(),
-            websocket_enabled: true,
+            thread_id: thread_id.to_string(),
+            used_websocket: true,
         }),
         /*replay_kind*/ None,
     );
@@ -3567,8 +3569,8 @@ async fn transport_status_updates_without_replacing_retry_status() {
     );
     chat.handle_server_notification(
         ServerNotification::ModelTransport(codex_app_server_protocol::ModelTransportNotification {
-            thread_id: "thread-1".to_string(),
-            websocket_enabled: false,
+            thread_id: thread_id.to_string(),
+            used_websocket: false,
         }),
         /*replay_kind*/ None,
     );
@@ -3576,6 +3578,9 @@ async fn transport_status_updates_without_replacing_retry_status() {
     let status = chat.bottom_pane.status_widget().expect("retry status");
     assert_eq!(status.header(), "Reconnecting... 2/5");
     assert_eq!(status.details(), Some("Connection closed"));
+
+    chat.handle_thread_session(super::app_server::configured_thread_session(ThreadId::new()));
+    assert_eq!(status_line_text(&chat), None);
 }
 
 #[tokio::test]

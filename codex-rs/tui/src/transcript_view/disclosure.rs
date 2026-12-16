@@ -4,7 +4,10 @@
 use crate::style::accent_color;
 use std::collections::HashMap;
 
+use crate::app_event::AppEvent;
 use crate::bottom_pane::TranscriptFooter;
+use crate::history_cell::is_patch_activity;
+use crate::history_cell::patch_activity_id;
 use crate::key_hint::KeyBindingListExt;
 use crate::keymap::ListAction;
 use crate::keymap::RuntimeKeymap;
@@ -55,7 +58,7 @@ impl TranscriptView {
     pub(super) fn is_activity_expanded(&self, ids: &[String]) -> bool {
         ids.iter().any(|id| {
             self.disclosure.expansion.get(id).copied().unwrap_or_else(|| {
-                self.expand_file_diffs && id.starts_with("patch:")
+                self.expand_file_diffs && is_patch_activity(id)
             })
         })
     }
@@ -69,7 +72,7 @@ impl TranscriptView {
     }
 
     pub(crate) fn toggle_pending_patch(&mut self, cells: &[Arc<dyn HistoryCell>], thread_id: ThreadId, id: &str) -> bool {
-        let Some(index) = self.canonical_activity_index(cells, &[format!("patch:{id}")]) else {
+        let Some(index) = self.canonical_activity_index(cells, &[patch_activity_id(id)]) else {
             return false;
         };
         let was_following = self.is_following();
@@ -503,14 +506,17 @@ impl TranscriptView {
                 row_bias: 0,
             });
         let collapsing = matched || self.is_activity_expanded(&ids);
+        if let Some(tx) = &self.app_event_tx
+            && ids.iter().any(|id| is_patch_activity(id))
+        {
+            tx.send(AppEvent::PersistFileDiffExpansion(!collapsing));
+        }
         for id in &ids {
-            if id.starts_with("patch:") {
-                self.pending_file_diff_expansion = Some(!collapsing);
-            } else if collapsing {
+            if collapsing && !is_patch_activity(id) {
                 self.disclosure.expansion.remove(id);
-                continue;
+            } else {
+                self.disclosure.expansion.insert(id.clone(), !collapsing);
             }
-            self.disclosure.expansion.insert(id.clone(), !collapsing);
         }
         self.disclosure.clamp_after_collapse = collapsing && clicked_control.is_none();
         self.disclosure.focused = Some((key, ids));

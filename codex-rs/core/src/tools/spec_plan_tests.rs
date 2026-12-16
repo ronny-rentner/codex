@@ -4,6 +4,8 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use codex_features::Feature;
+use codex_features::FeatureConfigSource;
+use codex_features::Features;
 use codex_features::FeaturesToml;
 use codex_login::AuthManager;
 use codex_login::CodexAuth;
@@ -3276,8 +3278,14 @@ async fn explicit_code_mode_settings_override_model_tool_mode() {
         let configured: FeaturesToml = toml::from_str(settings).unwrap();
         let plan = probe(|turn| {
             update_config(turn, |config| {
-                let mut features = config.features.get().clone();
-                features.apply_map(&configured.entries());
+                let features = Features::from_sources(
+                    FeatureConfigSource {
+                        features: Some(&configured),
+                        ..Default::default()
+                    },
+                    FeatureConfigSource::default(),
+                    Default::default(),
+                );
                 config.features.set(features).unwrap();
             });
             update_turn_settings_for_test(turn, |settings| {

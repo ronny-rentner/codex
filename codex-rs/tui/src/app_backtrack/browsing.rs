@@ -80,7 +80,7 @@ impl App {
         let interrupts_escape_pair = match event {
             TuiEvent::Key(key) => key.code != KeyCode::Esc && key.kind != KeyEventKind::Release,
             TuiEvent::Mouse(mouse) => mouse.kind != crossterm::event::MouseEventKind::Moved,
-            TuiEvent::Paste(text) | TuiEvent::Commit(text) => !text.is_empty(),
+            TuiEvent::Paste(text) => !text.is_empty(),
             TuiEvent::Draw
             | TuiEvent::Resume
             | TuiEvent::Resize(_)

@@ -21,6 +21,7 @@ use codex_app_server_protocol::RequestId;
 use codex_app_server_protocol::Thread;
 use codex_app_server_protocol::ThreadReadParams;
 use codex_app_server_protocol::ThreadReadResponse;
+use codex_features::Feature;
 use codex_protocol::config_types::TrustLevel;
 use color_eyre::eyre::Result;
 use std::collections::VecDeque;
@@ -102,7 +103,16 @@ pub(crate) async fn check_directory_trust(
             steps: vec![Step::TrustDirectory(TrustDirectoryWidget {
                 restricted: project.trust_level == Some(TrustLevel::Untrusted),
                 existing_task: connected && resumed_thread.is_some(),
-                cancel: cancel.unwrap_or(TrustCancelAction::AgentsOverview),
+                cancel: match cancel.unwrap_or(TrustCancelAction::AgentsOverview) {
+                    // The widget uses this value only for its label. Without the command center,
+                    // cancelling stays in the current conversation, which CurrentTask describes.
+                    TrustCancelAction::AgentsOverview
+                        if !config.features.enabled(Feature::CommandCenter) =>
+                    {
+                        TrustCancelAction::CurrentTask
+                    }
+                    cancel => cancel,
+                },
                 cwd: project.cwd,
                 trust_target: project.trust_target,
                 show_windows_create_sandbox_hint: false,

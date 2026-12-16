@@ -230,6 +230,7 @@ struct ModelClientState {
     include_attestation: bool,
     attestation_provider: Option<Arc<dyn AttestationProvider>>,
     disable_websockets: AtomicBool,
+    last_reported_websocket: StdMutex<Option<bool>>,
     websocket_connection_attempts: AtomicU64,
     websocket_connection_failures: AtomicU64,
     agent_identity_session_fallback: AgentIdentitySessionFallback,
@@ -713,6 +714,7 @@ impl ModelClient {
                 include_attestation,
                 attestation_provider,
                 disable_websockets: AtomicBool::new(false),
+                last_reported_websocket: StdMutex::new(None),
                 websocket_connection_attempts: AtomicU64::new(0),
                 websocket_connection_failures: AtomicU64::new(0),
                 agent_identity_session_fallback: AgentIdentitySessionFallback::default(),
@@ -2946,14 +2948,25 @@ impl ModelClientSession {
         .into_raw_stream()
     }
 
-    fn report_model_transport(&self, websocket_enabled: bool) {
-        if let Some(sender) = &self.client.event_sender
-            && let Err(error) = sender.try_send(ProtocolEvent {
-                id: String::new(),
-                msg: EventMsg::ModelTransport(ModelTransportEvent { websocket_enabled }),
-            })
-        {
-            warn!(%error, "failed to report model transport");
+    fn report_model_transport(&self, used_websocket: bool) {
+        let Some(sender) = &self.client.event_sender else {
+            return;
+        };
+        let mut last = self
+            .client
+            .state
+            .last_reported_websocket
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if *last == Some(used_websocket) {
+            return;
+        }
+        match sender.try_send(ProtocolEvent {
+            id: String::new(),
+            msg: EventMsg::ModelTransport(ModelTransportEvent { used_websocket }),
+        }) {
+            Ok(()) => *last = Some(used_websocket),
+            Err(error) => warn!(%error, "failed to report model transport"),
         }
     }
 
@@ -2985,7 +2998,7 @@ impl ModelClientSession {
                         .await?
                     {
                         WebsocketStreamOutcome::Stream(stream) => {
-                            self.report_model_transport(/*websocket_enabled*/ true);
+                            self.report_model_transport(/*used_websocket*/ true);
                             return Ok(*stream);
                         }
                         WebsocketStreamOutcome::FallbackToHttp => {}
@@ -3005,7 +3018,7 @@ impl ModelClientSession {
                         inference_trace,
                     )
                     .await?;
-                self.report_model_transport(/*websocket_enabled*/ false);
+                self.report_model_transport(/*used_websocket*/ false);
                 Ok(stream)
             }
         }

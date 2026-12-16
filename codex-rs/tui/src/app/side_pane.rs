@@ -465,7 +465,6 @@ impl App {
                 TuiEvent::FocusLost
                 | TuiEvent::Key(_)
                 | TuiEvent::Paste(_)
-                | TuiEvent::Commit(_)
                 | TuiEvent::Preedit(_)
                 | TuiEvent::Resize(_)
                 | TuiEvent::Resume

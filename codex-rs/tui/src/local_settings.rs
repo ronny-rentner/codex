@@ -10,6 +10,7 @@ use crate::legacy_core::config::Config;
 use crate::legacy_core::config::ConfigTomlLoadResult;
 use crate::legacy_core::config::TerminalResizeReflowConfig;
 use crate::legacy_core::config::TerminalResizeReflowMaxRows;
+use crate::motion::MotionMode;
 use crate::transcript_mode::TranscriptMode;
 use codex_config::ConfigLayerStack;
 use codex_config::types::CopyOnSelect;
@@ -32,7 +33,7 @@ pub(crate) struct LocalSettings {
 
 impl LocalSettings {
     pub(crate) fn animate_activity_dots(&self) -> bool {
-        self.tui.animations && self.tui.effects.progress && self.tui.effects.shimmer
+        MotionMode::for_activity_dots(self.tui.animations, self.tui.effects) == MotionMode::Animated
     }
 
     pub(crate) fn conversation_width(&self, available_width: u16) -> u16 {

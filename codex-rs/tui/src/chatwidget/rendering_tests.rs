@@ -231,7 +231,7 @@ async fn owned_live_history_keeps_all_sources_in_each_presentation() {
 #[tokio::test]
 async fn external_writer_view_shows_notice_instead_of_composer() {
     let (mut widget, _sender, _events, _operations) = make_chatwidget_manual_with_sender().await;
-    widget.enable_agents_navigation();
+    widget.maybe_enable_agents_navigation();
     widget.show_external_writer_thread();
 
     let frame = crate::terminal_palette::with_test_default_colors(
@@ -548,7 +548,7 @@ async fn removing_active_cell_invalidates_layout_before_reusing_its_identity() {
 #[tokio::test]
 async fn external_writer_notice_offers_command_center() {
     let (mut widget, _sender, _events, _operations) = make_chatwidget_manual_with_sender().await;
-    widget.enable_agents_navigation();
+    widget.maybe_enable_agents_navigation();
     widget.show_external_writer_thread();
     for width in [60, 100] {
         let rendered = crate::chatwidget::tests::render_bottom_popup(&widget, width);
@@ -600,7 +600,7 @@ async fn provider_error_preserves_draft_and_survives_thread_navigation() {
             .expect("saved input state");
         let (mut restored, _sender, _events, mut operations) =
             make_chatwidget_manual_with_sender().await;
-        restored.enable_agents_navigation();
+        restored.maybe_enable_agents_navigation();
         let mut gateway = restored.config.model_provider.clone();
         gateway.name = "Team Gateway".into();
         restored

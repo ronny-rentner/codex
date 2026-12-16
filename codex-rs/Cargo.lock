@@ -6590,7 +6590,7 @@ checksum = "d0a5c400df2834b80a4c3327b3aad3a4c4cd4de0629063962b03235697506a28"
 [[package]]
 name = "crossterm"
 version = "0.29.0"
-source = "git+https://github.com/ronny-rentner/crossterm?rev=339565492626ae6c6049556ec1505bf61e39eee0#339565492626ae6c6049556ec1505bf61e39eee0"
+source = "git+https://github.com/ronny-rentner/crossterm?rev=ae6467bdfb803f887d861061b5232bebe9dfd80b#ae6467bdfb803f887d861061b5232bebe9dfd80b"
 dependencies = [
  "bitflags 2.13.1",
  "crossterm_winapi",

@@ -7,9 +7,7 @@
 //! While the transcript owns input, the composer is dimmed and yields its cursor to the footer.
 //! Hidden suggestions retain their query and selection until their input owner returns.
 //! A pending quit contributes a derived release hint without changing stored footer state.
-//! Warning notices use the passive hint row, including while typing, and yield to input controls.
-//! Pending approvals have their own notice and shortcut alongside warnings.
-//! Compact usage notices share the passive hint row with warnings.
+//! Warnings, pending approvals, and compact usage notices share the passive hint row.
 //! Only the two base composer modes opt into fresh-thread decoration; queries and help do not.
 //! Shortcut help occupies the space above the composer and keeps its close hint on the final row.
 //! Passive transcript hints retain the shortcuts entry when it fits beside the complete hint.

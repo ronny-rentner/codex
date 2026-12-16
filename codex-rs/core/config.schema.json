@@ -6918,7 +6918,7 @@
               "$ref": "#/definitions/KeybindingsSpec"
             }
           ],
-          "description": "Open the next pending approval."
+          "description": "Open or minimize the pending approval dialog."
         },
         "open_external_editor": {
           "allOf": [

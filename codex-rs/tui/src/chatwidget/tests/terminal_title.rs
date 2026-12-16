@@ -113,13 +113,8 @@ async fn terminal_title_shows_action_required_while_exec_approval_is_pending() {
     let (frame_requester, mut draw_rx) = FrameRequester::test_channel();
     chat.frame_requester = frame_requester;
     chat.bottom_pane.set_task_running(/*running*/ true);
-    let before_refresh = Instant::now();
     chat.refresh_terminal_title();
-    let spinner_interval = std::time::Duration::from_millis(/*millis*/ 500);
-    assert!(
-        (before_refresh + spinner_interval..=Instant::now() + spinner_interval)
-            .contains(&chat.terminal_title_next_refresh.expect("spinner deadline"))
-    );
+    assert!(chat.terminal_title_next_refresh.is_some());
     assert_eq!(
         draw_rx.try_recv(),
         Err(tokio::sync::mpsc::error::TryRecvError::Empty)

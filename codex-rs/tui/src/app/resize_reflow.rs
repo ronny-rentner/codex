@@ -302,9 +302,12 @@ impl App {
                 |desired_height, _| desired_height,
             )
             .min(screen_size.height);
-        let visible_rows = screen_size.height.saturating_sub(viewport_height);
-        self.transcript_reflow
-            .set_visible_history_rows(visible_rows);
+        self.transcript_reflow.set_visible_history_rows(
+            screen_size
+                .height
+                .saturating_sub(viewport_height)
+                .max(/*other*/ 1),
+        );
     }
 
     /// Finish stream consolidation by repairing any resize work that happened during streaming.

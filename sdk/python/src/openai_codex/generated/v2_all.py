@@ -3181,7 +3181,7 @@ class ModelTransportNotification(BaseModel):
         populate_by_name=True,
     )
     thread_id: Annotated[str, Field(alias="threadId")]
-    websocket_enabled: Annotated[bool, Field(alias="websocketEnabled")]
+    used_websocket: Annotated[bool, Field(alias="usedWebsocket")]
 
 
 class ModelUpgradeInfo(BaseModel):

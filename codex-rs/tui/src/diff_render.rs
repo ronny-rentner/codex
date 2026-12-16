@@ -355,7 +355,6 @@ impl From<DiffSummary> for Box<dyn Renderable> {
     }
 }
 
-#[cfg(test)]
 pub(crate) fn create_diff_summary(
     changes: &HashMap<PathBuf, FileChange>,
     cwd: &Path,
@@ -365,13 +364,23 @@ pub(crate) fn create_diff_summary(
 }
 
 /// Render the same diff while retaining logical code lines across display wrapping and gutters.
-#[cfg(test)]
 pub(crate) fn create_diff_summary_with_links(
     changes: &HashMap<PathBuf, FileChange>,
     cwd: &Path,
     wrap_cols: usize,
 ) -> Vec<HyperlinkLine> {
-    create_diff_summary_with_header(changes, cwd, wrap_cols, None, None)
+    let rows = collect_rows(changes);
+    render_changes_block(rows, wrap_cols, cwd, /*preview_lines*/ None, /*header*/ None)
+}
+
+/// Preserve each file's path and change counts while bounding its preview body.
+pub(crate) fn create_diff_preview_with_links(
+    changes: &HashMap<PathBuf, FileChange>,
+    cwd: &Path,
+    wrap_cols: usize,
+    preview_lines: usize,
+) -> Vec<HyperlinkLine> {
+    render_changes_block(collect_rows(changes), wrap_cols, cwd, Some(preview_lines), /*header*/ None)
 }
 
 pub(crate) fn create_diff_summary_with_header(
@@ -379,9 +388,9 @@ pub(crate) fn create_diff_summary_with_header(
     cwd: &Path,
     wrap_cols: usize,
     preview_lines: Option<usize>,
-    header: Option<RtLine<'static>>,
+    header: RtLine<'static>,
 ) -> Vec<HyperlinkLine> {
-    render_changes_block(collect_rows(changes), wrap_cols, cwd, preview_lines, header)
+    render_changes_block(collect_rows(changes), wrap_cols, cwd, preview_lines, Some(header))
 }
 
 // Shared row for per-file presentation
@@ -2557,12 +2566,11 @@ mod tests {
                 assert_eq!(actual_style, expected_style.remove_modifier(Modifier::DIM));
 
                 // Skip the leading context row without losing the third change's string style.
-                let preview = create_diff_summary_with_header(
+                let preview = create_diff_preview_with_links(
                     &changes,
                     Path::new("/"),
                     /*wrap_cols*/ 120,
-                    /*preview_lines*/ Some(3),
-                    /*header*/ None,
+                    /*preview_lines*/ 3,
                 );
                 assert_eq!(visible_lines(preview), [&lines[..1], &lines[2..5]].concat());
             },

@@ -561,6 +561,7 @@ impl App {
         self.chat_widget.local_settings.tui.session_picker_view =
             self.local_settings.tui.session_picker_view;
         self.chat_widget.local_settings.tui.resume_cwd = self.local_settings.tui.resume_cwd;
+        self.chat_widget.local_settings.tui.usage_notice = self.local_settings.tui.usage_notice;
         self.chat_widget.local_settings.tui.status_line_provider =
             self.local_settings.tui.status_line_provider.clone();
         self.config = config;
@@ -2121,6 +2122,7 @@ enabled = false
         expected_widget_settings.tui.session_picker_view =
             Some(codex_config::types::SessionPickerViewMode::Comfortable);
         expected_widget_settings.tui.resume_cwd = Some(codex_config::types::ResumeCwdMode::Current);
+        expected_widget_settings.tui.usage_notice = codex_config::types::UsageNoticeMode::BottomLine;
         expected_widget_settings.tui.status_line_provider =
             Some(Box::new(codex_config::types::StatusLineSelection::Builtin(
                 codex_config::types::BuiltinStatusLine::Default,
@@ -2134,6 +2136,7 @@ enabled = false
 terminal_resize_reflow_max_rows = 9000
 session_picker_view = "comfortable"
 resume_cwd = "current"
+usage_notice = "bottom_line"
 status_line_provider = "default"
 theme = "dracula"
 "#,

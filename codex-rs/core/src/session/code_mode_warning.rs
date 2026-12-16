@@ -1,16 +1,13 @@
-use codex_features::Feature;
-use codex_features::Features;
 use codex_protocol::openai_models::CatalogModel;
 use codex_protocol::openai_models::ModelOrigin;
+use codex_protocol::openai_models::ToolMode;
 
 pub(super) fn unsupported_code_mode_warning(
     model_info: &CatalogModel,
-    features: &Features,
+    requested_mode: ToolMode,
 ) -> Option<String> {
-    let code_mode_enabled =
-        features.enabled(Feature::CodeMode) || features.enabled(Feature::CodeModeOnly);
-    if !code_mode_enabled
-        || model_info.tool_mode.is_some()
+    if requested_mode == ToolMode::Direct
+        || matches!(model_info.tool_mode, Some(ToolMode::CodeMode | ToolMode::CodeModeOnly))
         || model_info.origin == ModelOrigin::Synthetic
     {
         return None;

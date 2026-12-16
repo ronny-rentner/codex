@@ -711,12 +711,7 @@ impl ChatWidget {
         }
     }
 
-    #[cfg(test)]
     pub(crate) fn handle_paste(&mut self, text: String) {
-        self.handle_terminal_paste(text, false);
-    }
-
-    pub(crate) fn handle_terminal_paste(&mut self, text: String, commit: bool) {
         self.cancel_quick_dial_menu();
         if (self.is_read_only_view() || self.has_provider_error())
             && !self.bottom_pane.has_active_view()
@@ -726,16 +721,14 @@ impl ChatWidget {
         if !self.startup_submission_has_protected_input() {
             self.cancel_startup_submission();
         }
-        // Normalize CRLF before bare CR so each terminal line break becomes one LF.
+        // Pasted text may contain CRLF pairs or bare CRs (e.g., from iTerm2),
+        // but tui-textarea expects LF. Normalize CRLF pairs before bare CRs so
+        // each pasted line break becomes one LF and existing LFs stay unchanged.
+        // [tui-textarea]: https://github.com/rhysd/tui-textarea/blob/4d18622eeac13b309e0ff6a55a46ac6706da68cf/src/textarea.rs#L782-L783
+        // [iTerm2]: https://github.com/gnachman/iTerm2/blob/5d0c0d9f68523cbd0494dad5422998964a2ecd8d/sources/iTermPasteHelper.m#L206-L216
         self.bottom_pane
-            .handle_terminal_paste(text.replace("\r\n", "\n").replace('\r', "\n"), commit);
+            .handle_paste(text.replace("\r\n", "\n").replace('\r', "\n"));
         self.refresh_startup_recovery();
-    }
-
-    pub(crate) fn preedit_input_enabled(&self) -> bool {
-        !self.is_read_only_view()
-            && !self.has_provider_error()
-            && self.bottom_pane.preedit_input_enabled()
     }
 
     pub(crate) fn handle_preedit(&mut self, text: String) {

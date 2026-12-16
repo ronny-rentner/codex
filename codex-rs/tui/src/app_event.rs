@@ -2010,6 +2010,8 @@ pub(crate) enum AppEvent {
     /// Remember the Command Center grouping across launches.
     PersistAgentsOverviewGrouping(codex_config::types::AgentsOverviewGrouping),
 
+    PersistFileDiffExpansion(bool),
+
     Provider(crate::app::provider::Event),
 
     /// Open an existing editor above the configuration panel.

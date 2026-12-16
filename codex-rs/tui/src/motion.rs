@@ -10,6 +10,7 @@ use crate::terminal_palette::StdoutColorLevel;
 use crate::terminal_palette::stdout_color_level;
 use crate::text_formatting::contains_rtl_or_arabic_number;
 use crate::tui::FrameRequester;
+use codex_config::types::TuiEffects;
 use ratatui::style::Stylize;
 use ratatui::text::Span;
 
@@ -25,6 +26,10 @@ pub(crate) enum MotionMode {
 }
 
 impl MotionMode {
+    pub(crate) fn for_activity_dots(animations_enabled: bool, effects: TuiEffects) -> Self {
+        Self::from_animations_enabled(animations_enabled && effects.progress && effects.shimmer)
+    }
+
     pub(crate) fn from_animations_enabled(animations_enabled: bool) -> Self {
         if animations_enabled {
             Self::Animated

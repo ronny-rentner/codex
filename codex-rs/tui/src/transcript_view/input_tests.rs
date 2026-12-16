@@ -146,7 +146,9 @@ fn repeated_clicks_keep_details_under_the_pointer() {
     ];
     let area = Rect::new(/*x*/ 3, /*y*/ 2, /*width*/ 60, /*height*/ 12);
     for (scroll, target) in [(0, "Show details"), (-1, "to expand")] {
+        let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
         let mut view = TranscriptView {
+            app_event_tx: Some(crate::app_event_sender::AppEventSender::new(tx)),
             expand_file_diffs: true,
             ..Default::default()
         };
@@ -179,7 +181,7 @@ fn repeated_clicks_keep_details_under_the_pointer() {
                 assert_eq!(screen, before);
             }
             assert!(view.disclosure_hover_area((x, y).into()).is_some());
-            assert_eq!(view.pending_file_diff_expansion, None);
+            assert!(rx.is_empty());
         }
     }
 }

@@ -172,7 +172,7 @@ fn assert_decision(
 
 #[tokio::test]
 async fn inline_file_diffs_remember_the_last_choice_across_sessions() -> Result<()> {
-    let (mut app, _rx, _op_rx) = make_test_app_with_channels().await;
+    let (mut app, mut rx, _op_rx) = make_test_app_with_channels().await;
     let mut tui = crate::tui::test_support::make_test_tui()?;
     let mut app_server = start_config_write_test_app_server(&app).await?;
     tui.set_owned_screen(/*owned*/ true)?;
@@ -194,6 +194,7 @@ async fn inline_file_diffs_remember_the_last_choice_across_sessions() -> Result<
     assert!(buffer_text(last_rendered_buffer(&tui.terminal)).contains("+ Show details"));
     for expanded in [true, false] {
         app.handle_tui_event(&mut tui, &mut app_server, TuiEvent::Key(shortcut)).await?;
+        drain_app_events(&mut app, &mut tui, &mut app_server, &mut rx).await?;
         let reloaded = ConfigBuilder::default()
             .codex_home(app.local_settings.codex_home.to_path_buf())
             .loader_overrides(LoaderOverrides {
@@ -270,6 +271,7 @@ async fn active_patch_approval_pager_preserves_changes_and_accepts_once() -> Res
         )
         .await?;
     }
+    drain_app_events(&mut app, &mut tui, &mut app_server, &mut rx).await?;
     app.render_owned_transcript(&mut tui, size)?;
     let expanded = buffer_text(last_rendered_buffer(&tui.terminal));
     assert!(expanded.lines().nth(row).unwrap().contains("Hide details"));
@@ -279,6 +281,7 @@ async fn active_patch_approval_pager_preserves_changes_and_accepts_once() -> Res
     });
     let transcript_key = KeyEvent::new(KeyCode::Char('t'), KeyModifiers::CONTROL);
     app.handle_tui_event(&mut tui, &mut app_server, TuiEvent::Key(transcript_key)).await?;
+    drain_app_events(&mut app, &mut tui, &mut app_server, &mut rx).await?;
     app.render_owned_transcript(&mut tui, size)?;
     assert!(!buffer_text(last_rendered_buffer(&tui.terminal)).contains("+delta"));
     assert!(!app.local_settings.tui.expand_file_diffs);

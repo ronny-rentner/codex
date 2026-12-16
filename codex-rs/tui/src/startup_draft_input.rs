@@ -29,12 +29,10 @@ impl StartupDraftPump {
             self.bottom_pane.handle_preedit(text);
             return self.draw(tui, screen_size);
         }
-        let (event, commit) = event.route_commit_as_paste();
         if matches!(&event, TuiEvent::Key(key)
             if key.code == KeyCode::Esc
                 && key.modifiers.is_empty()
                 && key.kind != KeyEventKind::Release)
-            && self.initial_screen == StartupDraftInitialScreen::Composer
             && self.bottom_pane.dismiss_preedit()
         {
             self.key_chord_matcher.cancel();
@@ -87,7 +85,7 @@ impl StartupDraftPump {
                     }
                     return Ok(());
                 }
-                TuiEvent::FocusLost | TuiEvent::Mouse(_) | TuiEvent::Preedit(_) | TuiEvent::Commit(_) => {
+                TuiEvent::FocusLost | TuiEvent::Mouse(_) | TuiEvent::Preedit(_) => {
                     self.pending_paste_newline = Some((started_at, newlines));
                     return Ok(());
                 }
@@ -206,15 +204,14 @@ impl StartupDraftPump {
                 if self.initial_screen == StartupDraftInitialScreen::Composer {
                     self.cancel_submission();
                     self.bottom_pane.flush_composer_paste_burst();
-                    self.bottom_pane.handle_terminal_paste(text, commit);
+                    self.bottom_pane.handle_paste(text);
                 }
             }
             TuiEvent::Draw
             | TuiEvent::Resize(_)
             | TuiEvent::Resume
             | TuiEvent::FocusGained
-            | TuiEvent::Preedit(_)
-            | TuiEvent::Commit(_) => {}
+            | TuiEvent::Preedit(_) => {}
             TuiEvent::FocusLost => {
                 self.blossom.borrow_mut().cancel_replay();
                 return Ok(());
