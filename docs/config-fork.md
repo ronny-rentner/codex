@@ -17,6 +17,16 @@ Press **F5** again to minimize the dialog and keep typing. A minimized dialog st
 
 Remap **F5** in `/keymap` or with `tui.keymap.global.open_approvals`. **F2** opens warnings separately.
 
+## Double-click selection
+
+Double-click a path or URL in the fullscreen transcript or prompt to select it. Whitespace and the characters below separate words by default.
+Set `word_separators` under `[tui]` in `config.toml` to replace the list, then restart Codex. Add `:` to exclude line numbers or use `""` to split only at whitespace.
+
+```toml
+[tui]
+word_separators = ",;│`|\"'()[]{}<>"
+```
+
 ## Inline file diffs
 
 In the fullscreen transcript, click **Show details** or **Hide details** on a file diff. The control stays in place as the diff expands above it. The transcript shortcut (**Ctrl+T** by default, configurable in `/keymap`) also works while an edit awaits approval.

@@ -2176,6 +2176,7 @@ async fn run_ratatui_app(
     };
 
     let display = &local_settings.tui;
+    crate::text_selection::init_word_separators(display.word_separators.as_deref());
     // Count launches that reach final config resolution, regardless of screen policy.
     if config.analytics_enabled != Some(false)
         && config.otel.metrics_exporter != codex_config::types::OtelExporterKind::None

@@ -337,6 +337,22 @@ fn workspace_file_links_show_the_title_with_subtle_hover_and_open_the_same_locat
 }
 
 #[test]
+fn double_click_selects_the_whole_path() {
+    let (mut view, cells) = transcript("see (~/my-dir/文件.rs:42), next", /*width*/ 40);
+    for _ in 0..2 {
+        view.handle_mouse(
+            mouse(MouseEventKind::Down(MouseButton::Left), 12, 1),
+            &cells,
+        );
+        view.handle_mouse(mouse(MouseEventKind::Up(MouseButton::Left), 12, 1), &cells);
+    }
+    assert_eq!(
+        view.selected_text(&cells).as_deref(),
+        Some("~/my-dir/文件.rs:42")
+    );
+}
+
+#[test]
 fn shift_click_extends_a_double_clicked_word_in_both_directions() {
     let (mut view, cells) = transcript("alpha beta gamma", /*width*/ 24);
     let area = view.area;

@@ -5,9 +5,32 @@ use crossterm::event::KeyEvent;
 use crossterm::event::KeyEventKind;
 use crossterm::event::KeyModifiers;
 use std::ops::Range;
+use std::sync::OnceLock;
 use std::time::Duration;
 use std::time::Instant;
 use unicode_segmentation::UnicodeSegmentation;
+
+const DEFAULT_WORD_SEPARATORS: &str = r#",;│`|"'()[]{}<>"#;
+static WORD_SEPARATORS: OnceLock<String> = OnceLock::new();
+
+pub(crate) fn init_word_separators(separators: Option<&str>) {
+    WORD_SEPARATORS.get_or_init(|| separators.unwrap_or(DEFAULT_WORD_SEPARATORS).to_owned());
+}
+
+fn word_range(text: &str, offset: usize, separators: &str) -> Range<usize> {
+    let boundary = |c: char| c.is_whitespace() || separators.contains(c);
+    let Some(clicked) = text[offset..].graphemes(true).next() else {
+        return offset..offset;
+    };
+    if clicked.starts_with(boundary) {
+        return offset..offset + clicked.len();
+    }
+    let start = text[..offset].trim_end_matches(|c| !boundary(c)).len();
+    let end = text[offset..]
+        .find(boundary)
+        .map_or(text.len(), |i| offset + i);
+    start..end
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SelectionUnit {
@@ -29,11 +52,13 @@ impl SelectionUnit {
         let offset = text.floor_char_boundary(offset.min(text.len()));
         match self {
             Self::Character => offset..offset,
-            Self::Word => text
-                .split_word_bound_indices()
-                .map(|(start, word)| start..start + word.len())
-                .find(|range| range.contains(&offset))
-                .unwrap_or(text.len()..text.len()),
+            Self::Word => word_range(
+                text,
+                offset,
+                WORD_SEPARATORS
+                    .get()
+                    .map_or(DEFAULT_WORD_SEPARATORS, String::as_str),
+            ),
             // Logical lines include their hard newline, regardless of visual wrapping.
             Self::Line => {
                 let start = text[..offset]
@@ -46,6 +71,13 @@ impl SelectionUnit {
             }
         }
     }
+}
+
+#[test]
+fn double_click_respects_custom_word_separators() {
+    let text = "see src/main.rs now";
+    assert_eq!(&text[word_range(text, 9, "/")], "main.rs");
+    assert_eq!(&text[word_range(text, 7, "/")], "/");
 }
 
 pub(crate) fn click_count(

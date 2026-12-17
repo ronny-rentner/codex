@@ -97,7 +97,7 @@ fn hit_testing_uses_graphemes_and_does_not_select_padding() {
     );
     assert_eq!(
         &layout.text()[SelectionUnit::Word.range(layout.text(), /*offset*/ 4)],
-        "e\u{301}"
+        "a界e\u{301}👩‍💻"
     );
 }
 
