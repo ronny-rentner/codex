@@ -5,12 +5,24 @@
 set working-directory := "../codex-rs"
 set positional-arguments
 
-# Run the upstream Cargo build in background.slice.
+# Build in background.slice and install after success.
 [linux]
-build-linux *args:
+build-linux *args: && install-linux
     systemd-run --user --collect --wait --verbose --service-type=exec \
         --slice=background.slice --same-dir --setenv=PATH \
         cargo build --profile dev-small --config 'target.x86_64-unknown-linux-gnu.rustflags=["-C","link-arg=-fuse-ld=lld"]' "$@"
+
+# Install the current build without running Cargo.
+[linux]
+install-linux:
+    #!/bin/sh
+    set -eu
+    mkdir -p "$HOME/bin"
+    stage=$(mktemp -d "$HOME/bin/.codex-install.XXXXXXXX")
+    trap 'rm -rf "$stage"' EXIT
+    install -m 755 target/dev-small/codex target/dev-small/codex-code-mode-host "$stage/"
+    mv -fT "$stage/codex-code-mode-host" "$HOME/bin/codex-code-mode-host"
+    mv -fT "$stage/codex" "$HOME/bin/codex"
 
 # Run upstream tests in background.slice; arguments are test-name filters only.
 # WARNING: Changing package selection changes shared dependency features and triggers recompilation.

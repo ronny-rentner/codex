@@ -48,10 +48,10 @@ Build Codex with the dependency versions recorded in `Cargo.lock`.
 just --justfile personal/justfile build-linux --locked
 ```
 
-After the build succeeds, launch the new binary directly. Running `codex` by name can start a different installation on your `PATH`.
+After a successful build, the recipe installs `codex` and `codex-code-mode-host` in `~/bin`. Both files remain available while the build cache is cleared or rebuilt. To install an existing build without recompiling, run `just --justfile personal/justfile install-linux`.
 
 ```sh
-./codex-rs/target/dev-small/codex
+~/bin/codex
 ```
 
 On first launch, [sign in with ChatGPT or configure an API key](docs/authentication.md).
