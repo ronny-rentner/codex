@@ -240,6 +240,19 @@ pub(super) fn sidebar_areas(app: &App, tui: &Tui, area: Rect, fraction: f64) -> 
 }
 
 impl App {
+    pub(super) fn companion_thread(&self) -> Option<ThreadId> {
+        self.conversation_frame.side_pane()?;
+        self.side_conversation_target(self.open_pane_focus()?)
+    }
+
+    pub(super) fn companion_approval(&self) -> Option<ThreadId> {
+        let owner = self.companion_thread()?;
+        let side = self.threads.side_threads.get(&self.current_displayed_thread_id()?);
+        (self.agents().pending_approvals.contains(&owner)
+            || side.is_some_and(|side| side.parent_status == Some(super::SideParentStatus::NeedsApproval)))
+            .then_some(owner)
+    }
+
     fn sidebar_resize_target(&self) -> Option<ResizeTarget> {
         Some(ResizeTarget::Sidebar {
             displayed: self.current_displayed_thread_id(),
@@ -551,7 +564,7 @@ impl SidePaneLayout {
         peer.sync_owned_transcript(area.width, settings, keymap);
         let widget = &peer.chat_widget;
         let view = &mut peer.transcript_view;
-        // Keep the live composer's bottom hint row blank on the inactive side.
+        // Reserve the bottom row for the pending approval hint.
         let hint_rows = 1;
         let composer_height = if watch_only {
             0

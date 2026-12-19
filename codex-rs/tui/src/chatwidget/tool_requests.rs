@@ -21,6 +21,10 @@ impl ChatWidget {
         false
     }
 
+    pub(crate) fn has_pending_approval(&self) -> bool {
+        self.bottom_pane.has_pending_approval()
+    }
+
     pub(crate) fn toggle_pending_approval(&mut self) {
         if self.bottom_pane.toggle_pending_approval() {
             *self.rendered_selection.borrow_mut() = Default::default();

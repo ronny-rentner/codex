@@ -1262,6 +1262,36 @@ async fn parked_command_requires_full_history_when_its_completion_is_missing() -
 }
 
 #[tokio::test]
+async fn f5_reviews_main_approval_from_focused_agent() -> Result<()> {
+    let (mut app, mut tui, mut server, _events) = Box::pin(live_app()).await?;
+    enable_side_retention(&mut app)?;
+    tui.set_owned_screen(true)?;
+    let root = start_primary(&mut app, &mut server).await?;
+    let (agent, _) = add_parked_widget(&mut app, &mut tui);
+    app.agents_mut().upsert(agent.thread_id, Some("reviewer".into()), None, false);
+    app.sidebar_mut().agents.detail = Some(agent.thread_id);
+    app.sidebar_mut().show(sidebar::SidebarContent::Subagents, sidebar::PaneFocus::Sidebar);
+    assert!(app.thread_views.switch(agent).is_some());
+    let size = Size::new(180, 30);
+    side_frame(&mut app, &mut tui, size)?;
+
+    let request = exec_approval_request(root.thread_id, "turn", "item", None);
+    assert!(app.threads.pending_app_server_requests.note_server_request(&request).is_none());
+    app.enqueue_thread_request(root.thread_id, request).await?;
+    let screen = side_frame(&mut app, &mut tui, size)?;
+    assert!(screen.lines().any(|line| line.split_once('│').is_some_and(|(main, _)| main.contains("Awaiting approval"))), "{screen}");
+    assert_eq!(app.current_displayed_thread_id(), Some(agent.thread_id));
+    assert!(!app.chat_widget.has_active_modal());
+
+    let review = TuiEvent::Key(KeyCode::F(5).into());
+    Box::pin(app.handle_tui_event(&mut tui, &mut server, review)).await?;
+    assert_eq!(app.current_displayed_thread_id(), Some(root.thread_id));
+    assert!(app.chat_widget.has_active_modal());
+    server.shutdown().await?;
+    Ok(())
+}
+
+#[tokio::test]
 async fn activation_presents_only_requests_still_pending_in_the_ledger() -> Result<()> {
     for (resolved, reattach) in [(false, false), (true, false), (false, true), (true, true)] {
         let (mut app, mut tui, mut server, _events) = Box::pin(live_app()).await?;

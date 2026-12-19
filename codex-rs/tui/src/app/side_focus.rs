@@ -325,6 +325,9 @@ impl App {
         }
         .filter(|_| self.sidebar_has_focus() && self.sidebar_chooser_available());
         let right = bindings.focus_pane_right.is_pressed(key);
+        let review = bindings.open_approvals.is_pressed(key)
+            && !self.chat_widget.has_pending_approval()
+            && self.companion_approval().is_some();
         let main =
             bindings.focus_main_composer.is_pressed(key) && self.main_composer_shortcut_available();
         let sidebar = bindings.focus_sidebar_content.is_pressed(key);
@@ -363,6 +366,7 @@ impl App {
             || tabs
             || left
             || right
+            || review
             || main
             || sidebar
             || hide
@@ -442,7 +446,7 @@ impl App {
             Ok(())
         } else if main {
             self.focus_main_composer(tui, app_server).await
-        } else if (left && on_child)
+        } else if review || (left && on_child)
             || (right && !on_child && child.is_some() && self.open_pane_focus().is_some())
         {
             // Switching threads parks and restores each pane's transcript interaction.
@@ -472,6 +476,8 @@ impl App {
         };
         if let Err(err) = result {
             self.chat_widget.add_error_message(err.to_string());
+        } else if review && self.current_displayed_thread_id() != previous_thread && !self.chat_widget.has_active_modal() {
+            self.chat_widget.toggle_pending_approval();
         }
         let view_changed = leaves_transcript
             || matches!(close, Some(SidebarTab::Document(_)))

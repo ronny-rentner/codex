@@ -576,6 +576,16 @@ impl App {
                             peer.transcript_view
                                 .request_visible_images(&frames, local_workspace);
                         }
+                        if self.companion_approval() == Some(panes.passive_thread) {
+                            let mut hint = String::from("⚠ Awaiting approval");
+                            if conversation_available && !self.chat_widget.has_pending_approval()
+                                && let Some(key) = self.keymap.primary_hint(KeymapContext::Global, "open_approvals")
+                            {
+                                hint.push_str(&format!(" · {} to review", key.display_label()));
+                            }
+                            let row = Rect { y: panes.passive.bottom() - 1, height: 1, ..panes.passive };
+                            Widget::render(hint.red().bold(), crate::bottom_pane::inset_footer_hint_area(row), frame.buffer);
+                        }
                     }
                 }
                 Some(sidebar::SidebarLayout::Panel { sidebar, focus, .. }) => {

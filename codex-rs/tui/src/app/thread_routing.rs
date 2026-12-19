@@ -364,6 +364,13 @@ impl App {
         ) {
             return Ok(None);
         }
+        if self.companion_thread() == Some(thread_id)
+            && matches!(request, ServerRequest::CommandExecutionRequestApproval { .. }
+                | ServerRequest::FileChangeRequestApproval { .. }
+                | ServerRequest::PermissionsRequestApproval { .. })
+        {
+            return Ok(None);
+        }
         let thread_label = Some(self.thread_label(thread_id));
         Ok(match request {
             ServerRequest::CommandExecutionRequestApproval { params, .. } => {
