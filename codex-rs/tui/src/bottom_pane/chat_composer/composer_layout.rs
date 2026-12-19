@@ -205,12 +205,9 @@ impl ChatComposer {
         options: ComposerRenderOptions<'_>,
     ) -> Option<(u16, u16)> {
         let layout = self.layout_with_options(area, options);
-        if let Some(footer) = options.footer.filter(|footer| footer.is_interactive) {
+        if let Some(column) = options.footer.and_then(|footer| footer.cursor_column) {
             let area = inset_footer_hint_area(layout.footer);
-            return footer
-                .cursor_column
-                .filter(|column| *column < area.width && area.height > 0)
-                .map(|column| (area.x + column, area.y));
+            return (column < area.width && area.height > 0).then(|| (area.x + column, area.y));
         }
         if !self.draft.input_enabled || self.attachments.selected_remote_image_index.is_some() {
             return None;

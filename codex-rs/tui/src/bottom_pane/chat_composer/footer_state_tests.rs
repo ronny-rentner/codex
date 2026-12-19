@@ -123,7 +123,7 @@ fn copying_from_find_preserves_the_query_above_selection_feedback() {
         Duration::from_secs(/*secs*/ 3),
     );
     let (buffer, cursor) = render(&composer, Some(&footer));
-    assert_eq!(cursor, None);
+    assert!(cursor.is_some());
     let output = text(&buffer);
     assert!(output.contains("Find: needle"));
     assert!(output.contains("Copied selection to clipboard"));

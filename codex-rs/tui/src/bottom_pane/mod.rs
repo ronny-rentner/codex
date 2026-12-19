@@ -2994,7 +2994,7 @@ impl Renderable for ChatComposerPresentation<'_> {
         if self
             .options
             .footer
-            .is_some_and(|footer| footer.is_interactive)
+            .is_some_and(|footer| footer.cursor_column.is_some())
         {
             crossterm::cursor::SetCursorStyle::SteadyBar
         } else {
