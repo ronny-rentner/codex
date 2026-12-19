@@ -11,6 +11,7 @@
 
 ## Before proposing or running a build or test
 
+- These rules cover the entire repository, including `personal/crossterm` and every nested repository, even with separate workspaces or caches. Never run Cargo builds or tests directly. If the documented recipes cannot cover a requested build or test, stop and ask before using another command.
 - Use the fork’s [locked Linux build](../README-fork.md#build-and-launch) and [test recipe](../README-fork.md#run-tests). Keep the package selection, profile, linker, compiler flags and cache locations unchanged.
 - To narrow a test run, append only test-name filters. Never substitute `-p` or a different test target as a performance shortcut.
 

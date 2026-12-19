@@ -48,7 +48,7 @@ Build Codex with the dependency versions recorded in `Cargo.lock`.
 just --justfile personal/justfile build-linux --locked
 ```
 
-After a successful build, the recipe installs `codex` and `codex-code-mode-host` in `~/bin`. Both files remain available while the build cache is cleared or rebuilt. To install an existing build without recompiling, run `just --justfile personal/justfile install-linux`.
+To install the built `codex` and `codex-code-mode-host` in `~/bin`, run `just --justfile personal/justfile install-linux`. Both files remain available while the build cache is cleared or rebuilt.
 
 ```sh
 ~/bin/codex

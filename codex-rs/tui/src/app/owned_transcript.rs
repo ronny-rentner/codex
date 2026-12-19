@@ -1666,16 +1666,6 @@ impl App {
             self.close_transcript_overlay(tui);
             return Ok(true);
         }
-        if matches!(event, TuiEvent::Key(key) if self.keymap.app.open_transcript.is_pressed(*key))
-            && !has_modal
-            && !self.backtrack.overlay_preview_active
-        {
-            let view = self.thread_views.current_mut();
-            if view.transcript_view.toggle_visible_patch(&view.transcript_cells) {
-                tui.frame_requester().schedule_frame();
-                return Ok(true);
-            }
-        }
         let chat_scroll = match event {
             TuiEvent::Key(key) if self.keymap.chat.scroll_up.is_pressed(*key) => Some(-1),
             TuiEvent::Key(key) if self.keymap.chat.scroll_down.is_pressed(*key) => Some(1),

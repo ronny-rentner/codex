@@ -326,7 +326,7 @@ fn restored_file_diff_keeps_its_button_when_collapsed_at_the_top() {
     cells.push(cell("later output\n".repeat(20)));
     view.scroll(&cells, /*rows*/ 15);
     render(&mut view, &cells, 60, 10);
-    assert!(!view.toggle_visible_patch(&cells));
+    assert!(view.visible_detail_control().is_none());
 }
 
 #[test]

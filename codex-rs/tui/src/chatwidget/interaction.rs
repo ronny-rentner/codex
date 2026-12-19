@@ -748,11 +748,19 @@ impl ChatWidget {
         self.refresh_startup_recovery();
     }
 
-    pub(crate) fn handle_preedit(&mut self, text: String) {
-        if !text.is_empty() {
-            self.cancel_startup_submission();
+    pub(crate) fn handle_preedit(&mut self, event: crate::tui::PreeditEvent) {
+        match event {
+            crate::tui::PreeditEvent::Update(text) => {
+                if !text.is_empty() {
+                    self.cancel_startup_submission();
+                }
+                self.bottom_pane.handle_preedit(text);
+            }
+            crate::tui::PreeditEvent::Replace(text) => {
+                self.bottom_pane.dismiss_preedit();
+                self.handle_paste(text);
+            }
         }
-        self.bottom_pane.handle_preedit(text);
     }
 
     pub(crate) fn is_in_paste_burst(&self) -> bool {

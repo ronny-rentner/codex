@@ -23,12 +23,19 @@ use crate::tui::TuiEvent;
 impl StartupDraftPump {
     pub(super) fn handle_event(&mut self, tui: &mut Tui, event: TuiEvent) -> io::Result<()> {
         let screen_size = tui.screen_size_for_event(&event)?;
-        if let TuiEvent::Preedit(text) = event {
-            self.key_chord_matcher.cancel();
-            self.cancel_submission();
-            self.bottom_pane.handle_preedit(text);
-            return self.draw(tui, screen_size);
-        }
+        let event = match event {
+            TuiEvent::Preedit(crate::tui::PreeditEvent::Update(text)) => {
+                self.key_chord_matcher.cancel();
+                self.cancel_submission();
+                self.bottom_pane.handle_preedit(text);
+                return self.draw(tui, screen_size);
+            }
+            TuiEvent::Preedit(crate::tui::PreeditEvent::Replace(text)) => {
+                self.bottom_pane.dismiss_preedit();
+                TuiEvent::Paste(text)
+            }
+            event => event,
+        };
         if matches!(&event, TuiEvent::Key(key)
             if key.code == KeyCode::Esc
                 && key.modifiers.is_empty()

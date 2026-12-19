@@ -5237,7 +5237,9 @@ mod tests {
         assert_eq!(composer.current_text(), "draft");
         composer.handle_preedit("new words".into());
         assert!(composer.has_preedit());
-        composer.submit_keys = vec![key_hint::ctrl(KeyCode::Char('s'))];
+        let mut keymap = RuntimeKeymap::defaults();
+        keymap.composer.submit = vec![key_hint::ctrl(KeyCode::Char('s'))];
+        composer.set_keymap_bindings(&keymap);
         assert!(matches!(
             composer
                 .handle_key_event(KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL))
@@ -5253,7 +5255,9 @@ mod tests {
         composer.set_disable_paste_burst(true);
         composer.handle_paste("/confi".into());
         composer.handle_preedit("provisional".into());
-        composer.submit_keys = vec![key_hint::ctrl(KeyCode::Char('s'))];
+        let mut keymap = RuntimeKeymap::defaults();
+        keymap.composer.submit = vec![key_hint::ctrl(KeyCode::Char('s'))];
+        composer.set_keymap_bindings(&keymap);
         assert!(matches!(composer.popups.active, ActivePopup::Command(_)));
         assert!(matches!(
             composer.handle_key_event(KeyCode::Enter.into()).0,

@@ -223,6 +223,18 @@ fn warnings_defaults_preserve_custom_keys_and_chord_prefixes() {
 }
 
 #[test]
+fn transcript_shortcut_conflicts_with_list_bindings() {
+    for binding in ["f12", "f12 t"] {
+        let config = serde_json::from_value(json!({
+            "global": {"open_transcript": binding},
+            "list": {"move_down": binding}
+        })).unwrap();
+        let error = RuntimeKeymap::from_config(&config).unwrap_err();
+        assert!(error.contains("open_transcript") && error.contains("move_down"), "{error}");
+    }
+}
+
+#[test]
 fn approval_shortcut_is_independent_and_can_be_remapped() {
     use crate::key_hint;
     use crossterm::event::KeyCode;

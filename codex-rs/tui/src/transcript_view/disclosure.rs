@@ -91,18 +91,17 @@ impl TranscriptView {
         self.canonical_activity_index(cells, &row.activity_ids)
     }
 
-    pub(crate) fn toggle_visible_patch(&mut self, cells: &[Arc<dyn HistoryCell>]) -> bool {
+    pub(crate) fn visible_detail_control(&self) -> Option<ratatui::layout::Position> {
         if self.detailed || self.mode != HistoryRenderMode::Rich || self.is_select_mode() || self.is_search_editing() {
-            return false;
+            return None;
         }
-        let Some(index) = self.visible_activity_index(cells) else {
-            return false;
-        };
-        if !cells.get(index).is_some_and(|cell| cell.as_any().is::<crate::history_cell::PatchHistoryCell>()) {
-            return false;
-        }
-        self.toggle_activity(cells, index, /*clicked_control*/ None);
-        true
+        let controls = self.visible.iter().enumerate().filter(|(_, row)| {
+            row.layout.disclosure_row() == Some(row.row) && !row.layout.is_turn_disclosure()
+        });
+        let (index, row) = controls.max_by_key(|(_, row)| {
+            self.disclosure.focused.as_ref().is_some_and(|(key, _)| *key == row.key)
+        })?;
+        Some((self.area.x + row.layout.disclosure_columns().start, self.area.y + index as u16).into())
     }
 
     pub(crate) fn is_activity_focused(&self) -> bool {
@@ -263,7 +262,7 @@ impl TranscriptView {
         area.contains(point).then_some((visible, area))
     }
 
-    pub(super) fn toggle_disclosure_at(
+    pub(crate) fn toggle_disclosure_at(
         &mut self,
         cells: &[Arc<dyn HistoryCell>],
         column: u16,

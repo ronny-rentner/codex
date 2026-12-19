@@ -1261,6 +1261,9 @@ impl App {
             let Some(key_event) = self.route_key_chord_event(tui, key_event) else {
                 return Ok(AppRunControl::Continue);
             };
+            if self.handle_transcript_shortcut(tui, key_event) {
+                return Ok(AppRunControl::Continue);
+            }
             if self.routed_key_activation.is_none()
                 && self.shortcut_guide_owns_input(tui)
                 && self.chat_widget.handle_shortcut_view_key(key_event)

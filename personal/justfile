@@ -5,9 +5,9 @@
 set working-directory := "../codex-rs"
 set positional-arguments
 
-# Build in background.slice and install after success.
+# Run the upstream Cargo build in background.slice.
 [linux]
-build-linux *args: && install-linux
+build-linux *args:
     systemd-run --user --collect --wait --verbose --service-type=exec \
         --slice=background.slice --same-dir --setenv=PATH \
         cargo build --profile dev-small --config 'target.x86_64-unknown-linux-gnu.rustflags=["-C","link-arg=-fuse-ld=lld"]' "$@"

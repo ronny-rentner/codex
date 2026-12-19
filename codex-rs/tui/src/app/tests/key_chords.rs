@@ -1207,6 +1207,66 @@ async fn physical_dispatch_band_events_are_dropped() -> Result<()> {
 }
 
 #[tokio::test]
+async fn transcript_shortcut_toggles_command_output_behind_dialogs() -> Result<()> {
+    use crate::custom_terminal::test_support::last_rendered_buffer;
+    use crate::exec_cell::CommandOutput;
+    use crate::exec_cell::new_active_exec_command;
+    use codex_app_server_protocol::CommandExecutionSource;
+
+    let (mut app, mut tui, mut server) = chord_app().await?;
+    tui.set_owned_screen(true)?;
+    let size = tui.terminal.size()?;
+    let thread_id = ThreadId::new();
+    app.configure_test_thread(thread_id);
+    app.bind_thread_view(Some(thread_id));
+    app.local_settings.tui.expand_file_diffs = true;
+    let mut command = new_active_exec_command(
+        "output".into(),
+        vec!["echo".into()],
+        Vec::new(),
+        CommandExecutionSource::Agent,
+        None,
+        false,
+    );
+    command.complete_call(
+        "output",
+        CommandOutput::new(0, "first line\n2\n3\n4\n5\n6\n7\n8\n".into()),
+        std::time::Duration::ZERO,
+    );
+    app.insert_history_cell(&mut tui, Box::new(command));
+    app.chat_widget.show_selection_view(SelectionViewParams {
+        items: vec![SelectionItem { name: "Keep open".into(), ..Default::default() }],
+        ..Default::default()
+    });
+    app.render_owned_transcript(&mut tui, size)?;
+    let collapsed = buffer_text(last_rendered_buffer(&tui.terminal));
+    assert!(collapsed.contains("⌃x ⌃t to expand"), "{collapsed}");
+    assert!(!collapsed.contains("first line"));
+    press(&mut app, &mut tui, &mut server, ctrl('x')).await?;
+    press(&mut app, &mut tui, &mut server, ctrl('t')).await?;
+    app.render_owned_transcript(&mut tui, size)?;
+    let expanded = buffer_text(last_rendered_buffer(&tui.terminal));
+    assert!(expanded.contains("Hide details"), "{expanded}");
+    assert!(expanded.contains("first line"));
+    assert!(app.chat_widget.has_active_modal());
+    press(&mut app, &mut tui, &mut server, KeyCode::Esc.into()).await?;
+    apply_keymap(&mut app, TuiKeymap::default())?;
+    app.chat_widget.handle_server_request(
+        super::exec_approval_request(thread_id, "turn", "next", None),
+        None,
+    );
+    app.render_owned_transcript(&mut tui, size)?;
+    press(&mut app, &mut tui, &mut server, ctrl('t')).await?;
+    app.render_owned_transcript(&mut tui, size)?;
+    let folded = buffer_text(last_rendered_buffer(&tui.terminal));
+    assert!(folded.contains("⌃t to expand"), "{folded}");
+    assert!(!folded.contains("first line"));
+    assert!(app.chat_widget.has_active_modal());
+    assert!(app.local_settings.tui.expand_file_diffs);
+    Ok(())
+}
+
+#[tokio::test]
 async fn physical_chords_route_list_and_mixed_request_input_modals() -> Result<()> {
     let (mut app, mut tui, mut app_server) = chord_app().await?;
     app.chat_widget.show_selection_view(SelectionViewParams {

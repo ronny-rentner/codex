@@ -75,8 +75,7 @@ pub(super) fn activity_layout(
         return layout;
     }
     let mut label = match (expanded, lines.disclosure) {
-        (true, Some(ActivityDisclosure::OutputLines(_))) => "− Show less".to_owned(),
-        (true, Some(ActivityDisclosure::Generic) | None) => "− Hide details".to_owned(),
+        (true, _) => "− Hide details".to_owned(),
         (false, Some(ActivityDisclosure::OutputLines(count))) => {
             let noun = if count == 1 { "line" } else { "lines" };
             format!("+ {count} {noun}")

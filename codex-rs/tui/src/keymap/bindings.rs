@@ -155,11 +155,11 @@ impl KeymapActionId {
             // Activity focus, Find, and selection remain available during list navigation.
             (Global, List) => matches!(
                 self.action,
-                "focus_activity" | "find_transcript" | "select_transcript" | "open_approvals"
+                "focus_activity" | "find_transcript" | "select_transcript" | "open_transcript" | "open_approvals"
             ),
             (List, Global) => matches!(
                 other.action,
-                "focus_activity" | "find_transcript" | "select_transcript" | "open_approvals"
+                "focus_activity" | "find_transcript" | "select_transcript" | "open_transcript" | "open_approvals"
             ),
 
             _ => self.context.overlaps(other.context),

@@ -153,7 +153,7 @@ impl App {
                 (close
                     && action.context == crate::keymap::KeymapContext::Pager
                     && action.action == "close_transcript")
-                    || ((action.is_side_pane() || action.action == "open_agents")
+                    || ((action.is_side_pane() || matches!(action.action, "open_agents" | "open_transcript"))
                         && contexts.contains_action(action))
             };
             let chord = match self.key_chord_matcher.clone().advance(
@@ -305,8 +305,36 @@ impl App {
             && self.sidebar_chooser_available()
     }
 
+    fn transcript_shortcut_available(&self, tui: &tui::Tui) -> bool {
+        self.overlay.is_none()
+            && !self.backtrack.overlay_preview_active
+            && !self.workspace_center_owns_input()
+            && (self.chat_widget.current_patch_approval().is_some()
+                || (tui.is_owned_screen() && self.transcript_view.visible_detail_control().is_some()))
+    }
+
+    pub(super) fn handle_transcript_shortcut(&mut self, tui: &mut tui::Tui, key: KeyEvent) -> bool {
+        if !self.keymap.app.open_transcript.is_pressed(key) || !self.transcript_shortcut_available(tui) {
+            return false;
+        }
+        let view = self.thread_views.current_mut();
+        if let Some((thread_id, id)) = view.chat_widget.current_patch_approval() {
+            if !tui.is_owned_screen() || !view.transcript_view.toggle_pending_patch(&view.transcript_cells, thread_id, id) {
+                self.open_transcript_overlay(tui);
+                return true;
+            }
+        } else if let Some(point) = view.transcript_view.visible_detail_control() {
+            view.transcript_view.toggle_disclosure_at(&view.transcript_cells, point.x, point.y);
+        }
+        tui.frame_requester().schedule_frame();
+        true
+    }
+
     pub(super) fn key_chord_contexts(&self, tui: &tui::Tui) -> crate::keymap::KeymapContextSet {
-        let contexts = self.active_keymap_contexts();
+        let mut contexts = self.active_keymap_contexts();
+        if self.transcript_shortcut_available(tui) {
+            contexts = contexts.with_transcript_shortcut();
+        }
         if !self.conversation_focus_available(tui) {
             return contexts;
         }
@@ -875,19 +903,6 @@ impl App {
         }
 
         let app_keymap_shortcuts_available = self.app_keymap_shortcuts_available();
-        if self.overlay.is_none() && self.keymap.app.open_transcript.is_pressed(key_event) {
-            let view = self.thread_views.current_mut();
-            if let Some((thread_id, id)) = view.chat_widget.current_patch_approval() {
-                if tui.is_owned_screen()
-                    && view.transcript_view.toggle_pending_patch(&view.transcript_cells, thread_id, id)
-                {
-                    tui.frame_requester().schedule_frame();
-                } else {
-                    self.open_transcript_overlay(tui);
-                }
-                return;
-            }
-        }
         if self.overlay.is_none()
             && self
                 .chat_widget

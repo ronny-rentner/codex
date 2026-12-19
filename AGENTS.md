@@ -23,6 +23,13 @@
 # STOP: BUILD/TEST CACHE WARNING
 
 > [!CAUTION]
+> **THE BUILD AND TEST RULES APPLY EVERYWHERE IN THIS REPOSITORY, INCLUDING `personal/crossterm` AND ALL NESTED REPOSITORIES.**
+>
+> Use only the [documented build and test recipes](README-fork.md#build-and-run-on-linux). A separate Git repository, Cargo workspace, target directory, or cache grants no exception. Never run Cargo builds or tests directly, including inside Crossterm.
+>
+> For tests, use `just --justfile personal/justfile test-linux` from the repository root with test-name filters only. If the documented recipes cannot cover a requested build or test, stop and ask before using any other command.
+
+> [!CAUTION]
 > **Do not assume that selecting fewer packages preserves or reuses the existing cache. Unnecessary recompilation can cost hours.**
 >
 > **Read [the repeated package-selection cache trap](personal/test-build-cache-trap.md) before proposing or running Cargo builds or tests. THIS MISTAKE MUST NOT BE REPEATED.**

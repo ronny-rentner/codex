@@ -681,13 +681,20 @@ fn set_panic_hook() {
 }
 
 #[derive(Clone, Debug)]
+pub enum PreeditEvent {
+    /// The complete provisional composer input. Empty text clears it.
+    Update(String),
+    /// Clear the provisional input and commit the marked paste in one event.
+    Replace(String),
+}
+
+#[derive(Clone, Debug)]
 pub enum TuiEvent {
     /// A terminal key event after focus, paste, and protocol bookkeeping has been handled.
     Key(KeyEvent),
     /// A bracketed paste payload normalized by the app layer before it reaches the composer.
     Paste(String),
-    /// The complete provisional composer input. Empty text clears it.
-    Preedit(String),
+    Preedit(PreeditEvent),
     /// A terminal mouse event for pointer interactions.
     Mouse(MouseEvent),
     /// A terminal size notification and its reported dimensions.
