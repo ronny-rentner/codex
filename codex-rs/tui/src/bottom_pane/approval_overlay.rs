@@ -1083,7 +1083,7 @@ fn patch_options(keymap: &ApprovalKeymap) -> Vec<ApprovalOption> {
         },
         ApprovalOption {
             label: "No, and tell Codex what to do differently".to_string(),
-            decision: ApprovalDecision::FileChange(FileChangeApprovalDecision::Cancel),
+            decision: ApprovalDecision::FileChange(FileChangeApprovalDecision::Decline),
             shortcuts: keymap.decline.clone(),
         },
     ]
