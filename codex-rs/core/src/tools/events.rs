@@ -463,7 +463,10 @@ impl ToolEmitter {
                 let normalized = if msg == "rejected by user" {
                     match self {
                         Self::UnifiedExec { .. } => "exec command rejected by user".to_string(),
-                        Self::ApplyPatch { .. } => "patch rejected by user".to_string(),
+                        Self::ApplyPatch { .. } => {
+                            "Patch rejected by user before execution. No changes were applied."
+                                .to_string()
+                        }
                     }
                 } else {
                     msg

@@ -5736,7 +5736,7 @@ async fn turn_start_file_change_approval_decline_v2() -> Result<()> {
         serde_json::to_value(FileChangeRequestApprovalResponse {
             decision: FileChangeApprovalDecision::Decline,
         })?,
-        "rejected by user",
+        "Patch rejected by user before execution. No changes were applied.",
     )
     .await
 }

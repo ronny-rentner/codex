@@ -1483,7 +1483,9 @@ fn scenarios() -> Vec<ScenarioSpec> {
             },
             expectation: Expectation::FileNotCreated {
                 target: TargetPath::OutsideWorkspace("apply_patch_freeform_outside_denied.txt"),
-                message_contains: &["patch rejected by user"],
+                message_contains: &[
+                    "Patch rejected by user before execution. No changes were applied.",
+                ],
             },
         },
         ScenarioSpec {
