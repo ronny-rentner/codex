@@ -1,6 +1,5 @@
 ---
 source: tui/src/config_panel/config_panel_tests.rs
-assertion_line: 603
 expression: "render(&panel, 50)"
 ---
 
@@ -10,14 +9,13 @@ expression: "render(&panel, 50)"
 
    Appearance   Notifications   Input          ›
 
-› Theme                   Automatic ›
-  Effects                 Configure ›
-  Tips                    [ ] Off
-  Usage-limit notice      Normal ›
-  Status line colors      [ ] Off
-  Status line display     Configure ›
-  Terminal title display  Configure ›
-  Back to bottom          [ ] Off
+› Theme                    Automatic ›
+  Effects                  Configure ›
+  Tips                     [ ] Off
+  Status line colors       [ ] Off
+  Status line display      Configure ›
+  Terminal title display   Configure ›
+
 
   Choose a syntax color palette with a live
   preview

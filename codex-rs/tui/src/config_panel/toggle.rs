@@ -16,6 +16,7 @@ use codex_config::types::UsageNoticeMode;
 pub(crate) enum ConfigToggle {
     Animations,
     AutomaticRecaps,
+    AutoCloseCommandCenter,
     CollapseTurnDetails,
     ComposerStars,
     CopyOnSelectClearSelection,
@@ -134,6 +135,7 @@ impl ConfigToggle {
             }
             Self::Animations => ("animations", enabled),
             Self::AutomaticRecaps => ("auto_recap", enabled),
+            Self::AutoCloseCommandCenter => ("close_command_center_on_chat_switch", enabled),
             Self::CollapseTurnDetails => ("collapse_turn_details", enabled),
             Self::CopyOnSelectClearSelection => ("copy_on_select_clear_selection", enabled),
             Self::FollowControl => ("show_follow_control", enabled),
@@ -152,6 +154,7 @@ impl ConfigToggle {
         match self {
             Self::Animations => tui.animations,
             Self::AutomaticRecaps => tui.auto_recap,
+            Self::AutoCloseCommandCenter => tui.close_command_center_on_chat_switch,
             Self::CollapseTurnDetails => tui.collapse_turn_details,
             Self::ComposerStars => tui.effects.starfield,
             Self::CopyOnSelectClearSelection => tui.copy_on_select_clear_selection,
@@ -172,6 +175,10 @@ impl ConfigToggle {
         match self {
             Self::Animations => target.animations = source.animations,
             Self::AutomaticRecaps => target.auto_recap = source.auto_recap,
+            Self::AutoCloseCommandCenter => {
+                target.close_command_center_on_chat_switch =
+                    source.close_command_center_on_chat_switch;
+            }
             Self::CollapseTurnDetails => {
                 target.collapse_turn_details = source.collapse_turn_details
             }

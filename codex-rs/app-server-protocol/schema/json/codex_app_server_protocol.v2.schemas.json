@@ -6838,6 +6838,16 @@
             "string",
             "null"
           ]
+        },
+        "workspaceAnnouncements": {
+          "description": "Managed workspace announcements in display order.",
+          "items": {
+            "$ref": "#/definitions/WorkspaceAnnouncement"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
         }
       },
       "type": "object"
@@ -13430,23 +13440,6 @@
       ],
       "type": "object"
     },
-    "ModelTransportNotification": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
-      "properties": {
-        "threadId": {
-          "type": "string"
-        },
-        "usedWebsocket": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "threadId",
-        "usedWebsocket"
-      ],
-      "title": "ModelTransportNotification",
-      "type": "object"
-    },
     "ModelUpgradeInfo": {
       "properties": {
         "migrationMarkdown": {
@@ -19654,26 +19647,6 @@
             "params"
           ],
           "title": "Model/reroutedNotification",
-          "type": "object"
-        },
-        {
-          "properties": {
-            "method": {
-              "enum": [
-                "model/transport"
-              ],
-              "title": "Model/transportNotificationMethod",
-              "type": "string"
-            },
-            "params": {
-              "$ref": "#/definitions/ModelTransportNotification"
-            }
-          },
-          "required": [
-            "method",
-            "params"
-          ],
-          "title": "Model/transportNotification",
           "type": "object"
         },
         {
@@ -28930,6 +28903,33 @@
         "samplePaths"
       ],
       "title": "WindowsWorldWritableWarningNotification",
+      "type": "object"
+    },
+    "WorkspaceAnnouncement": {
+      "properties": {
+        "buttonLabel": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "message"
+      ],
       "type": "object"
     },
     "WorkspaceMessage": {
