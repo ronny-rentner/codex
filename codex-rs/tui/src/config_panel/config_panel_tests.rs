@@ -227,7 +227,7 @@ fn approval_prompt_picker_selects_and_saves_each_mode() {
             mode
         );
         let (tx, mut rx) = unbounded_channel();
-        let keymap = RuntimeKeymap::defaults().list;
+        let keymap = RuntimeKeymap::defaults().list.clone();
         let mut view = ListSelectionView::new(
             approval_prompt_mode(&Tui::default(), &keymap),
             AppEventSender::new(tx),

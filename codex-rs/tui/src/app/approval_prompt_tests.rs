@@ -194,6 +194,7 @@ async fn resolving_approvals_preserves_command_history_after_parallel_activity()
             sandbox_type: None,
             command: "date".into(),
             cwd: app.config.cwd.clone().into(),
+            executor_environment_id: None,
             process_id: None,
             plugin_id: None,
             script_path: None,
