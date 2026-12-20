@@ -1,3 +1,7 @@
+# Command options
+
+Run documented commands exactly as written. When no command is specified, use the simplest command that fulfills the task. Do not add optional flags without explicit approval.
+
 # STOP: REQUIRED READING BEFORE STARTING WORK
 
 > [!CAUTION]
