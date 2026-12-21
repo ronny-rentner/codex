@@ -11,32 +11,53 @@ This fork follows upstream stable releases of [OpenAI Codex](https://github.com/
   - When you're ready, press **F5** again or click the pending approval count.
   - You can also configure the approval dialogs to only automatically open [when the prompt is empty](docs/config-fork.md#approval-prompts).
   - A more compact dialog leaves more of the proposed changes visible while you review them.
-- Remember whether to expand [inline file diffs](docs/config-fork.md#inline-file-diffs) across sessions, independently of command output.
-- Make [double-click selection](docs/config-fork.md#double-click-selection) configurable with `tui.word_separators` so you can match your terminal’s selection behavior. The new defaults keep paths and URLs intact.
+- Remember whether to expand [inline file diffs](docs/config-fork.md#inline-file-diffs) across sessions, [independently of command output](https://github.com/openai/codex/issues/49167).
+- Make [double-click selection](docs/config-fork.md#double-click-selection) configurable with `tui.word_separators` so you can [match your terminal’s selection behavior](https://github.com/openai/codex/issues/66116#issuecomment-7474179058). The new defaults keep paths and URLs intact.
 - Add multiline preedit support to the prompt editor for local voice typing. This requires a terminal that supports preedit forwarding.
 - Add an option to hide the fullscreen **Back to bottom** arrow.
 - Add options to move usage-limit notices to the bottom line or hide them.
 - Disable text shimmer and pulsing activity dots by default.
 - Add an optional [`transport` indicator](docs/config-fork.md#connection-status) to `/statusline`. It shows **W** for WebSocket or **H** for HTTP once the connection is established.
 - Distinguish retry rounds from WebSocket connection attempts and failures in error messages.
-- Add an option to disable the agent command center and its shortcuts.
+- Add an option to [disable the agent command center and its shortcuts](https://github.com/openai/codex/issues/64319).
 
 ### Bug fixes
 
-- Fix lag when scrolling long transcripts with a TrackPoint or mouse wheel, both in fullscreen mode and in the transcript overlay.
-- Fix stuttering when a TrackPoint sends horizontal scroll events during vertical scrolling.
+#### Scrolling and text input
+
+- Fix [lag when scrolling long transcripts](https://github.com/openai/codex/issues/66116) with a TrackPoint or mouse wheel, both in fullscreen mode and in the transcript overlay.
+- Fix [stuttering when a TrackPoint sends horizontal scroll events](https://github.com/openai/codex/issues/66116#issuecomment-7489217075) during vertical scrolling.
 - Fix a bug that could ignore the first scroll immediately after opening the transcript overlay.
-- Fix lag when holding down **Page Up** or **Page Down** in the fullscreen transcript.
+- Fix [lag when holding down **Page Up** or **Page Down**](https://github.com/openai/codex/issues/66116#issuecomment-7489217075) in the fullscreen transcript.
 - Fix typing lag in the fullscreen prompt editor when a long transcript is visible.
 - Fix a Unix input bug that left buffered text waiting for another keystroke.
-- Keep the cursor at the insertion point in the prompt while you select transcript text.
+- [Keep the cursor at the insertion point in the prompt](https://github.com/openai/codex/issues/69383) while you select transcript text.
+- Fix [the shortcut shown next to `+ N lines`](https://github.com/openai/codex/issues/67840) so it expands command output in place, just like a click.
 - Keep **Show details** and **Hide details** under the pointer when expanding or collapsing transcript entries.
+
+#### Approval requests
+
 - Prevent approval dialogs from interrupting typing or covering an unfinished answer to a question.
 - Keep approval requests in the conversation pane they belong to.
 - Fix the transcript shortcut so you can inspect the full diff while an edit awaits approval or expand command output behind a dialog.
-- Fix a bug that interrupted the turn and showed declined edits as applied. The transcript now marks the edit as declined and the model receives confirmation that no changes were applied.
-- Stop showing exit status `1` for commands declined before execution.
-- Fix a bug that forced Code Mode even when the user explicitly disabled it. Explicit settings for Code Mode and Code Mode Only take precedence over the model’s default.
+- Keep queued messages visible when you open or minimize an approval dialog.
+- Keep the proposed command visible while it awaits approval, even when other activity appears in the transcript.
+
+#### Rejected edits and commands
+
+- Fix a bug that [reported rejected edits to the model as aborted](https://github.com/openai/codex/issues/67618). Codex warned that commands might have partially executed. That led the model to run `diff` to see whether the file had changed, even though the edit never started.
+  - Choosing **No** rejects just the proposed edit. Codex can continue with the rest of your request.
+  - You can still inspect the proposed diff under **Edit declined**.
+  - The model receives the exact message `Patch rejected by user before execution. No changes were applied.`
+- Stop showing [exit status `1` for commands declined before execution](https://github.com/openai/codex/issues/69576).
+  - The command never ran, so the transcript omits the misleading `Exited (status 1)` and `(no output)` lines. Any actual output remains visible.
+
+#### Code Mode
+
+- Fix a bug that [forced Code Mode even when the user explicitly disabled it](https://github.com/openai/codex/issues/63611). Explicit settings for Code Mode and Code Mode Only take precedence over the model’s default.
+  - To have the model call tools directly, set [`features.code_mode` and `features.code_mode_only`](docs/config-fork.md#agents-and-tools) to `false`. This works even when the model defaults to Code Mode Only.
+  - If neither you nor your administrator sets either option, Codex follows the model’s default.
+  - If you enable Code Mode for a model that advertises only direct tool use, Codex warns you.
 
 ## Build and run on Linux
 
