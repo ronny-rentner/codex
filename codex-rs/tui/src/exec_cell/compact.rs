@@ -123,7 +123,9 @@ impl ExecCell {
                 });
                 lines.push(clipped_line(line, width));
             }
-            if lines.len() == 1 && !call.is_unified_exec_interaction() {
+            if output.exit_code == -1 {
+                lines.remove(0);
+            } else if lines.len() == 1 && !call.is_unified_exec_interaction() {
                 lines.push(clipped_line(Line::from("  └ (no output)".dim()), width));
             }
         }

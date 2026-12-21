@@ -48,7 +48,7 @@ impl ExecCell {
                         ));
                     }
                 }
-                if call.duration.is_some() || output.exit_code != 0 {
+                if output.exit_code != -1 && (call.duration.is_some() || output.exit_code != 0) {
                     let mut result: Line = if output.exit_code == 0 {
                         Line::from("✓".green().bold())
                     } else {
