@@ -21,16 +21,6 @@ pub(super) fn build_header(request: &ApplyPatchApprovalRequest) -> Box<dyn Rende
         header.push(Line::from(""));
     }
 
-    let description = request
-        .reason
-        .as_deref()
-        .filter(|reason| !reason.is_empty())
-        .unwrap_or("Apply proposed file edits");
-    header.push(Line::from_iter([
-        "Description: ".into(),
-        description.to_string().italic(),
-    ]));
-
     let mut destinations: Vec<_> = request
         .changes
         .iter()

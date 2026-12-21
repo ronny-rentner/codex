@@ -7260,7 +7260,7 @@ async fn active_thread_file_change_approval_recovers_buffered_changes() {
 
     let rendered = render_bottom_popup(&app.chat_widget, /*width*/ 100);
     let destination = app.chat_widget.config_ref().cwd.join("visible-target.md");
-    assert!(rendered.contains("Description: Apply proposed file edits"));
+    assert!(!rendered.contains("Description:"));
     assert!(rendered.contains(&format!("Destination: {}", destination.display())));
     app_server.shutdown().await.expect("shutdown app server");
 }

@@ -2364,6 +2364,7 @@ impl BottomPane {
                 features.clone(),
                 self.keymap.approval.clone(),
                 self.keymap.list.clone(),
+                self.approval_shortcut_hint(),
             );
             self.pause_status_timer_for_modal();
             self.push_view(Box::new(modal));
@@ -2812,10 +2813,6 @@ impl BottomPane {
                 RenderableItem::Owned(Box::new(view_stack::ViewStack(views)))
             } else if view.approval_count() > 0 {
                 let mut flex = FlexRenderable::new();
-                if let Some(status) = self.status_renderable() {
-                    flex.push(/*flex*/ 0, status);
-                    flex.push(/*flex*/ 0, RenderableItem::Owned("".into()));
-                }
                 flex.push(
                     /*flex*/ 1,
                     RenderableItem::Owned(Box::new(

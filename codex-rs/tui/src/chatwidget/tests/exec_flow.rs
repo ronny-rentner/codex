@@ -1623,6 +1623,9 @@ async fn approval_modal_patch_snapshot() -> anyhow::Result<()> {
         .draw(|f| chat.render(f.area(), f.buffer_mut()))
         .expect("draw patch approval modal");
     let contents = terminal.backend().vt100().screen().contents();
+    assert!(
+        contents.contains("⚠ Awaiting approval · f5 to hide: The model wants to apply changes")
+    );
     assert!(!contents.contains("$ apply_patch"));
     assert_chatwidget_snapshot!("approval_modal_patch", normalize_snapshot_paths(contents));
 
@@ -2036,15 +2039,12 @@ async fn apply_patch_untrusted_shows_approval_modal() -> anyhow::Result<()> {
         for x in 0..area.width {
             row.push(buf[(x, y)].symbol().chars().next().unwrap_or(' '));
         }
-        if row.contains("Would you like to make the following edits?") {
+        if row.trim() == "⚠ Awaiting approval · f5 to hide" {
             contains_title = true;
             break;
         }
     }
-    assert!(
-        contains_title,
-        "expected approval modal to be visible with title 'Would you like to make the following edits?'"
-    );
+    assert!(contains_title, "expected the approval heading to be visible");
 
     Ok(())
 }

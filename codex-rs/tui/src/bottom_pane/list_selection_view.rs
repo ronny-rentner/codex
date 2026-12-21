@@ -19,6 +19,7 @@ use ratatui::widgets::Widget;
 use ratatui::widgets::Wrap;
 
 use super::selection_picker_layout::PickerLayoutSizes;
+use super::selection_picker_layout::header_spacing;
 use super::selection_picker_layout::picker_areas;
 
 use super::selection_popup_common::wrap_styled_line;
@@ -1671,10 +1672,15 @@ impl Renderable for ListSelectionView {
         let tab_height = tab_bar_height(&self.tabs, inner_width);
         let search_field_visible = self.search_field_visible();
         let mut height = self.header_height(inner_width);
-        let header_gap = if height == 0 { 0 } else { self.header_gap };
+        let (header_gap, above) = header_spacing(
+            height,
+            self.header_gap,
+            tab_height > 0 || search_field_visible,
+            /*indicator*/ 1,
+        );
         let tab_gap = u16::from(tab_height > 0 && search_field_visible);
         height = height.saturating_add(tab_height + tab_gap);
-        height = height.saturating_add(rows_height + 2 + header_gap);
+        height = height.saturating_add(rows_height + above + 1 + header_gap);
         if self.picker_surface == PickerSurface::Panel {
             height = height.saturating_add(/*rhs*/ 1);
         }

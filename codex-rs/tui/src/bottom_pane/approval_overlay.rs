@@ -66,8 +66,6 @@ use ratatui::layout::Rect;
 use ratatui::style::Stylize;
 use ratatui::text::Line;
 use ratatui::text::Span;
-use ratatui::widgets::Paragraph;
-use ratatui::widgets::Wrap;
 
 /// Request coming from the agent that needs user approval.
 #[derive(Clone, Debug)]
@@ -216,6 +214,7 @@ pub(crate) struct ApprovalOverlay {
     features: Features,
     approval_keymap: ApprovalKeymap,
     list_keymap: ListKeymap,
+    minimize_hint: Option<key_hint::ShortcutHint>,
 }
 
 impl ApprovalOverlay {
@@ -225,6 +224,7 @@ impl ApprovalOverlay {
         features: Features,
         approval_keymap: ApprovalKeymap,
         list_keymap: ListKeymap,
+        minimize_hint: Option<key_hint::ShortcutHint>,
     ) -> Self {
         let mut view = Self {
             current_request: None,
@@ -237,6 +237,7 @@ impl ApprovalOverlay {
             features,
             approval_keymap,
             list_keymap,
+            minimize_hint,
         };
         view.set_current(request);
         view
@@ -270,6 +271,7 @@ impl ApprovalOverlay {
             &self.features,
             &self.approval_keymap,
             &self.list_keymap,
+            self.minimize_hint,
         );
         self.current_request = Some(request);
         self.options = options;
@@ -283,61 +285,46 @@ impl ApprovalOverlay {
         _features: &Features,
         approval_keymap: &ApprovalKeymap,
         list_keymap: &ListKeymap,
+        minimize_hint: Option<key_hint::ShortcutHint>,
     ) -> (Vec<ApprovalOption>, SelectionViewParams) {
-        let (options, title) = match request {
-            ApprovalRequest::Exec(request) => {
-                let title = if request.kind == CommandExecutionApprovalKind::WriteStdin {
-                    request.command.get(2).map_or_else(
-                        || "Would you like to send input to the existing terminal?".to_string(),
-                        |process_id| {
-                            format!("Would you like to send input to terminal {process_id}?")
-                        },
-                    )
-                } else {
-                    request.network_approval_context.as_ref().map_or_else(
-                        || "Would you like to run the following command?".to_string(),
-                        |network_approval_context| {
-                            format!(
-                                "Do you want to approve network access to \"{}\"?",
-                                network_approval_context.host
-                            )
-                        },
-                    )
-                };
-                (
-                    exec_options(
-                        &request.available_decisions,
-                        request.network_approval_context.as_ref(),
-                        request.additional_permissions.as_ref(),
-                        approval_keymap,
-                    ),
-                    title,
-                )
-            }
-            ApprovalRequest::Permissions(_) => (
+        let (options, reason) = match request {
+            ApprovalRequest::Exec(request) => (
+                exec_options(
+                    &request.available_decisions,
+                    request.network_approval_context.as_ref(),
+                    request.additional_permissions.as_ref(),
+                    approval_keymap,
+                ),
+                request.reason.as_deref(),
+            ),
+            ApprovalRequest::Permissions(request) => (
                 permissions_options(approval_keymap),
-                "Would you like to grant these permissions?".to_string(),
+                request.reason.as_deref(),
             ),
-            ApprovalRequest::ApplyPatch(_) => (
-                patch_options(approval_keymap),
-                "Would you like to make the following edits?".to_string(),
-            ),
+            ApprovalRequest::ApplyPatch(request) => {
+                (patch_options(approval_keymap), request.reason.as_deref())
+            }
             ApprovalRequest::McpElicitation(request) => (
                 elicitation_options(approval_keymap, request.has_required_fields),
-                format!(
-                    "Codex cannot display this form from {}.",
-                    crate::app_server_approval_conversions::mcp_server_label(
-                        &request.server_name,
-                        request.environment_id.as_deref()
-                    )
-                ),
+                None,
             ),
         };
 
+        let mut label = String::from("Awaiting approval");
+        if let Some(key) = minimize_hint {
+            label.push_str(&format!(" · {} to hide", key.display_label()));
+        }
+        let title = if let Some(reason) = reason.filter(|reason| !reason.trim().is_empty()) {
+            Line::from(vec![
+                format!("{label}:").red().bold(),
+                " ".into(),
+                reason.to_owned().italic(),
+            ])
+        } else {
+            Line::from(label.red().bold())
+        };
         let header = Box::new(ColumnRenderable::with([
-            Paragraph::new(title.bold())
-                .wrap(Wrap { trim: false })
-                .into(),
+            ApprovalTitle(crate::terminal_hyperlinks::HyperlinkText::new(vec![title])).into(),
             Line::from("").into(),
             header,
         ]));
@@ -738,6 +725,20 @@ fn network_approval_command_target(command: &[String]) -> Option<&str> {
     }
 }
 
+struct ApprovalTitle(crate::terminal_hyperlinks::HyperlinkText);
+
+impl Renderable for ApprovalTitle {
+    fn render(&self, area: Rect, buf: &mut Buffer) {
+        let gutter = Rect::new(area.x.saturating_sub(2), area.y, 2, 1);
+        "⚠".red().bold().render(gutter, buf);
+        self.0.render(area, buf);
+    }
+
+    fn desired_height(&self, width: u16) -> u16 {
+        self.0.desired_height(width)
+    }
+}
+
 fn build_header(request: &ApprovalRequest) -> Box<dyn Renderable> {
     match request {
         ApprovalRequest::Exec(request) => {
@@ -749,15 +750,13 @@ fn build_header(request: &ApprovalRequest) -> Box<dyn Renderable> {
                 ]));
                 header.push(Line::from(""));
             }
-            if let Some(environment_id) = &request.environment_id {
+            if let Some(environment_id) = &request.environment_id
+                && environment_id != codex_exec_server::LOCAL_ENVIRONMENT_ID
+            {
                 header.push(Line::from(vec![
                     "Environment: ".into(),
                     environment_id.clone().bold(),
                 ]));
-                header.push(Line::from(""));
-            }
-            if let Some(reason) = &request.reason {
-                header.push(Line::from(vec!["Reason: ".into(), reason.clone().italic()]));
                 header.push(Line::from(""));
             }
             if let Some(additional_permissions) = &request.additional_permissions
@@ -770,17 +769,23 @@ fn build_header(request: &ApprovalRequest) -> Box<dyn Renderable> {
                 header.push(Line::from(""));
             }
             if request.kind == CommandExecutionApprovalKind::WriteStdin {
+                if let Some(id) = request.command.get(2) {
+                    header.push(Line::from(vec!["Terminal: ".into(), id.clone().bold()]));
+                }
                 let input = request.command.last().map_or("", String::as_str);
                 header.push(vec!["Input: ".into(), format!("{input:?}").into()].into());
+            } else if let Some(network) = &request.network_approval_context {
+                header.push(Line::from(vec![
+                    "Network access: ".into(),
+                    network.host.clone().bold(),
+                ]));
             } else {
                 let full_cmd = strip_bash_lc_and_escape(&request.command);
                 let mut full_cmd_lines = highlight_bash_to_lines(&full_cmd);
                 if let Some(first) = full_cmd_lines.first_mut() {
                     first.spans.insert(0, Span::from("$ "));
                 }
-                if request.network_approval_context.is_none() {
-                    header.extend(full_cmd_lines);
-                }
+                header.extend(full_cmd_lines);
             }
             Box::new(crate::terminal_hyperlinks::HyperlinkText::new(header))
         }
@@ -793,15 +798,13 @@ fn build_header(request: &ApprovalRequest) -> Box<dyn Renderable> {
                 ]));
                 header.push(Line::from(""));
             }
-            if let Some(environment_id) = &request.environment_id {
+            if let Some(environment_id) = &request.environment_id
+                && environment_id != codex_exec_server::LOCAL_ENVIRONMENT_ID
+            {
                 header.push(Line::from(vec![
                     "Environment: ".into(),
                     environment_id.clone().bold(),
                 ]));
-                header.push(Line::from(""));
-            }
-            if let Some(reason) = &request.reason {
-                header.push(Line::from(vec!["Reason: ".into(), reason.clone().italic()]));
                 header.push(Line::from(""));
             }
             if let Some(rule_line) = format_requested_permissions_rule(&request.permissions) {
@@ -823,6 +826,7 @@ fn build_header(request: &ApprovalRequest) -> Box<dyn Renderable> {
                 lines.push(Line::from(""));
             }
             lines.extend([
+                Line::from("Codex cannot display this form."),
                 Line::from(vec![
                     "Server: ".into(),
                     crate::app_server_approval_conversions::mcp_server_label(
@@ -1265,6 +1269,7 @@ mod tests {
             features,
             approval_keymap,
             list_keymap,
+            None,
         )
     }
 
@@ -1291,7 +1296,7 @@ mod tests {
             thread_id: ThreadId::new(),
             thread_label: None,
             request_id: RequestId::String("test".to_string()),
-            environment_id: None,
+            environment_id: Some("local".to_string()),
             reason: Some("need workspace access".to_string()),
             permissions: RequestPermissionProfile {
                 network: Some(NetworkPermissions {
@@ -1346,6 +1351,7 @@ mod tests {
                 &Features::with_defaults(),
                 &keymap.approval,
                 &keymap.list,
+                None,
             );
             let approval = params
                 .items
@@ -1527,10 +1533,15 @@ mod tests {
                 ApprovalRequest::McpElicitation(request) => request.message = url.into(),
                 ApprovalRequest::ApplyPatch(request) => request.reason = Some(url.into()),
             }
-            let header = build_header(&request);
-            let area = Rect::new(0, 0, 32, header.desired_height(/*width*/ 32));
+            let (tx, _rx) = unbounded_channel();
+            let view = make_overlay(
+                request.clone(),
+                AppEventSender::new(tx),
+                Features::with_defaults(),
+            );
+            let area = Rect::new(0, 0, 32, view.desired_height(/*width*/ 32));
             let mut buf = Buffer::empty(area);
-            header.render(area, &mut buf);
+            view.render(area, &mut buf);
             let linked = buf
                 .content
                 .iter()
@@ -1851,7 +1862,7 @@ mod tests {
     }
 
     #[test]
-    fn header_includes_command_snippet() {
+    fn header_includes_remote_environment_and_command_snippet() {
         let (tx, _rx) = unbounded_channel::<AppEvent>();
         let tx = AppEventSender::new(tx);
         let command = vec!["echo".into(), "hello".into(), "world".into()];
@@ -1860,7 +1871,7 @@ mod tests {
             thread_id: ThreadId::new(),
             thread_label: None,
             id: "test".into(),
-            environment_id: None,
+            environment_id: Some("builder".into()),
             command,
             reason: None,
             available_decisions: vec![
@@ -1885,6 +1896,7 @@ mod tests {
                     .collect()
             })
             .collect();
+        assert!(rendered.iter().any(|line| line.contains("Environment: builder")));
         assert!(
             rendered
                 .iter()
@@ -2214,7 +2226,7 @@ mod tests {
             thread_id: ThreadId::new(),
             thread_label: None,
             id: "test".into(),
-            environment_id: None,
+            environment_id: Some("local".into()),
             command: vec!["cat".into(), "/tmp/readme.txt".into()],
             reason: Some("need filesystem access".into()),
             available_decisions: vec![
@@ -2298,10 +2310,12 @@ mod tests {
             Features::with_defaults(),
             keymap.approval.clone(),
             keymap.list.clone(),
+            None,
         );
         let rendered = render_overlay_lines(&view, /*width*/ 120);
+        assert!(rendered.lines().any(|line| line == "⚠ Awaiting approval"));
         assert!(rendered.contains("Thread: Banach [worker]"));
-        assert!(rendered.contains("Description: Apply proposed file edits"));
+        assert!(!rendered.contains("Description:"));
         for path in ["/tmp/bug1.txt", "/tmp/new.txt", "/tmp/old.txt"] {
             assert!(rendered.contains(&format!("Destination: {}", test_path_buf(path).display())));
         }
@@ -2332,7 +2346,7 @@ mod tests {
     }
 
     #[test]
-    fn network_exec_prompt_title_includes_host() {
+    fn network_exec_prompt_includes_host() {
         let (tx, _rx) = unbounded_channel::<AppEvent>();
         let tx = AppEventSender::new(tx);
         let exec_request = ApprovalRequest::Exec(ExecApprovalRequest {
@@ -2378,10 +2392,10 @@ mod tests {
             .collect();
 
         assert!(
-            rendered.iter().any(|line| {
-                line.contains("Do you want to approve network access to \"example.com\"?")
-            }),
-            "expected network title to include host, got {rendered:?}"
+            rendered
+                .iter()
+                .any(|line| line.contains("Network access: example.com")),
+            "expected network prompt to include host, got {rendered:?}"
         );
         assert!(
             !rendered.iter().any(|line| line.contains("$ curl")),

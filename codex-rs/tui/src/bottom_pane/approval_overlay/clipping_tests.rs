@@ -39,6 +39,7 @@ fn clipped_exec_approval_opens_the_complete_command() {
             Features::with_defaults(),
             keymap.approval,
             keymap.list,
+            None,
         );
         for (width, height) in [(80, 14), (40, 10), (40, 8), (40, 7)] {
             let area = Rect::new(/*x*/ 0, /*y*/ 0, width, height);

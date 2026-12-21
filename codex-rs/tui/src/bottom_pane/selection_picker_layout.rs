@@ -15,6 +15,22 @@ pub(super) struct PickerLayoutSizes {
     pub side: u16,
 }
 
+pub(super) fn header_spacing(
+    header: u16,
+    gap: u16,
+    has_tabs_or_search: bool,
+    indicator: u16,
+) -> (u16, u16) {
+    if header == 0 {
+        return (0, indicator);
+    }
+    if has_tabs_or_search {
+        return (gap, indicator);
+    }
+    let above = gap.min(indicator);
+    (gap - above, above)
+}
+
 pub(super) fn picker_areas(area: Rect, sizes: PickerLayoutSizes) -> [Rect; 10] {
     let tabs = sizes.tabs.min(area.height);
     let search = sizes.search.min(area.height.saturating_sub(tabs));
@@ -28,14 +44,11 @@ pub(super) fn picker_areas(area: Rect, sizes: PickerLayoutSizes) -> [Rect; 10] {
         .min(area.height.saturating_sub(tabs + search + minimum_rows))
         .max(minimum_header);
     let mut remaining = area.height.saturating_sub(header + tabs + search);
-    let indicators = u16::from(remaining >= minimum_rows + 2);
-    remaining = remaining.saturating_sub(indicators * 2);
+    let below = u16::from(remaining >= minimum_rows + 2);
+    let (header_gap, above) = header_spacing(header, sizes.header_gap, tabs > 0 || search > 0, below);
+    remaining = remaining.saturating_sub(above + below);
     let minimum_rows = sizes.rows.min(/*other*/ 3).min(remaining);
-    let header_gap = if header > 0 {
-        sizes.header_gap.min(remaining.saturating_sub(minimum_rows))
-    } else {
-        0
-    };
+    let header_gap = header_gap.min(remaining.saturating_sub(minimum_rows));
     remaining = remaining.saturating_sub(header_gap);
     let tab_gap = u16::from(tabs > 0 && search > 0 && remaining > minimum_rows);
     remaining = remaining.saturating_sub(tab_gap);
@@ -44,7 +57,7 @@ pub(super) fn picker_areas(area: Rect, sizes: PickerLayoutSizes) -> [Rect; 10] {
     let rows = sizes.rows.min(remaining.saturating_sub(side + side_gap));
     let mut y = area.y;
     [
-        header, header_gap, tabs, tab_gap, search, indicators, rows, indicators, side_gap, side,
+        header, header_gap, tabs, tab_gap, search, above, rows, below, side_gap, side,
     ]
     .map(|height| {
         let rect = Rect::new(area.x, y, area.width, height);

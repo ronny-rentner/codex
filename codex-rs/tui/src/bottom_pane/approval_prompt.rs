@@ -68,6 +68,7 @@ impl BottomPane {
             first.features,
             self.keymap.approval.clone(),
             self.keymap.list.clone(),
+            self.approval_shortcut_hint(),
         );
         if self.approval_prompt_mode == codex_config::types::ApprovalPromptMode::Auto {
             // The overlay advances with pop(), so enqueue in reverse to preserve FIFO order.
@@ -80,17 +81,14 @@ impl BottomPane {
         true
     }
 
+    pub(super) fn approval_shortcut_hint(&self) -> Option<crate::key_hint::ShortcutHint> {
+        self.keymap.primary_hint(KeymapContext::Global, "open_approvals")
+    }
+
     pub(super) fn status_renderable(&self) -> Option<RenderableItem<'_>> {
-        let reviewing = self
-            .active_view()
-            .is_some_and(|view| view.approval_count() > 0);
-        if reviewing || self.has_pending_approval() {
+        if self.has_pending_approval() {
             let mut label = String::from("⚠ Awaiting approval");
-            if !reviewing
-                && let Some(key) = self
-                    .keymap()
-                    .primary_hint(KeymapContext::Global, "open_approvals")
-            {
+            if let Some(key) = self.approval_shortcut_hint() {
                 label.push_str(&format!(" · {} to review", key.display_label()));
             }
             return Some(RenderableItem::Owned(Box::new(Line::from(

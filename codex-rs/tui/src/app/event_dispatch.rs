@@ -4368,7 +4368,9 @@ impl App {
                 ApprovalRequest::Permissions(request) => {
                     let _ = tui.enter_alt_screen();
                     let mut lines = Vec::new();
-                    if let Some(environment_id) = request.environment_id {
+                    if let Some(environment_id) = request.environment_id
+                        && environment_id != codex_exec_server::LOCAL_ENVIRONMENT_ID
+                    {
                         lines.push(Line::from(vec![
                             "Environment: ".into(),
                             environment_id.bold(),

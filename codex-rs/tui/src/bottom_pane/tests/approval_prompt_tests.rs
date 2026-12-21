@@ -104,12 +104,9 @@ fn queued_input_and_status_stay_visible_when_approvals_open_and_minimize() {
                     .find("My queued thought")
                     .expect("queued message remains visible");
                 let approval = text
-                    .find("Would you like")
+                    .find("⚠ Awaiting approval · f5 to hide")
                     .expect("approval remains visible");
-                let status = text
-                    .find("⚠ Awaiting approval")
-                    .expect("approval status remains visible");
-                assert!(status < queued, "{text}");
+                assert_eq!(text.matches("⚠ Awaiting approval").count(), 1);
                 assert!(queued < approval, "{text}");
                 assert!(!text.contains("Working"), "{text}");
                 assert!(!text.contains("to review"), "{text}");
@@ -124,7 +121,7 @@ fn queued_input_and_status_stay_visible_when_approvals_open_and_minimize() {
                 );
                 assert!(!text.contains("Working"), "{text}");
                 assert!(text.contains("My queued thought"), "{text}");
-                assert!(!text.contains("Would you like"), "{text}");
+                assert!(!text.contains("to hide"), "{text}");
                 assert!(pane.toggle_pending_approval());
             }
             pane.handle_key_event(KeyCode::Char('y').into());
